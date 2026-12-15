@@ -24,6 +24,17 @@ public final class ChanganRadioApp extends Application
     public void onCreate() {
         applyCarDpi(this);
         super.onCreate();
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            try {
+                java.io.File f = new java.io.File(getFilesDir(), "last_crash.txt");
+                try (java.io.PrintWriter pw = new java.io.PrintWriter(f, "UTF-8")) {
+                    pw.println("Time: " + System.currentTimeMillis());
+                    e.printStackTrace(pw);
+                }
+            } catch (Throwable ignored) {}
+            if (prev != null) prev.uncaughtException(t, e);
+        });
         registerActivityLifecycleCallbacks(this);
         registerComponentCallbacks(this);
     }

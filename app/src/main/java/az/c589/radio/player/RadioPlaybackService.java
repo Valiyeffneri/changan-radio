@@ -175,8 +175,12 @@ public final class RadioPlaybackService extends Service {
     private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
+            if (intent == null) return;
+            String act = intent.getAction();
+            if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(act)) {
                 pause();
+            } else if ("az.c589.radio.ACTION_STOP".equals(act)) {
+                shutdownCompletely();
             }
         }
     };
@@ -192,11 +196,15 @@ public final class RadioPlaybackService extends Service {
         super.onCreate();
         repo = RadioRepository.get(this);
         queue = repo.getAzStations();
-        createNotificationChannel();
-        initPlayer();
-        initMediaSession();
-        registerNetworkMonitor();
-        registerReceiver(noisyReceiver, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        try { createNotificationChannel(); } catch (Throwable ignored) {}
+        try { initPlayer(); } catch (Throwable ignored) {}
+        try { initMediaSession(); } catch (Throwable ignored) {}
+        try { registerNetworkMonitor(); } catch (Throwable ignored) {}
+        try {
+            IntentFilter f = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+            f.addAction("az.c589.radio.ACTION_STOP");
+            registerReceiver(noisyReceiver, f);
+        } catch (Throwable ignored) {}
     }
 
     private void initPlayer() {

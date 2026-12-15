@@ -168,9 +168,6 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         refreshList();
 
         Intent svcIntent = new Intent(this, RadioPlaybackService.class);
-        try {
-            startService(svcIntent);
-        } catch (Throwable ignored) {}
         bindService(svcIntent, conn, Context.BIND_AUTO_CREATE);
 
         // Silent background OTA catalog check (max once per 24h)
@@ -1933,7 +1930,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         box.addView(otaBtn);
 
         TextView info = new TextView(this);
-        info.setText("Changan radio v2.1.0 (Kataloq v" + repo.getCatalogVersion() + ")\n"
+        info.setText("Changan radio v2.2.0 (Kataloq v" + repo.getCatalogVersion() + ")\n"
                 + repo.getAllStations().size() + " canlı stansiya · Ehtiyat yayım · Canlı avto-bərpa · OTA aktivdir.");
         info.setTextSize(12.5f);
         info.setTextColor(palette.textMuted);
@@ -1950,7 +1947,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
                 "Bağla", null);
     }
 
-    /** Completely shuts down audio playback, foreground service, notification, task, and process. */
+    /** Completely shuts down audio playback, foreground service, notification, and removes task cleanly. */
     private void exitApplicationCompletely() {
         try {
             if (bound && service != null) {
@@ -1969,9 +1966,5 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         } catch (Throwable e) {
             finish();
         }
-        rootFrame.postDelayed(() -> {
-            android.os.Process.killProcess(android.os.Process.myPid());
-            System.exit(0);
-        }, 160L);
     }
 }
