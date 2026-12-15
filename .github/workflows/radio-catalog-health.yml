@@ -1,0 +1,29 @@
+name: Changan Radio Nightly Stream Health Check
+
+on:
+  schedule:
+    - cron: '0 2 * * *' # Every day at 06:00 Baku time (02:00 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run 616-station live health check & auto-healer
+        run: python -u scripts/nightly_health_check.py
+      - name: Commit repaired catalog if changed
+        run: |
+          if ! git diff --quiet app/src/main/assets/stations.json; then
+            git config user.name "changan-radio-bot"
+            git config user.email "bot@changan-radio.local"
+            git add app/src/main/assets/stations.json
+            git commit -m "chore(catalog): auto-heal radio stream URLs"
+            git push
+          fi

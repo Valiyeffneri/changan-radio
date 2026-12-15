@@ -1,0 +1,8 @@
+-keep class az.c589.radio.** { *; }
+-keep class androidx.media.session.MediaButtonReceiver { *; }
+-keep class androidx.media3.exoplayer.hls.** { *; }
+-keep class androidx.media3.exoplayer.source.** { *; }
+-keep class androidx.media3.extractor.** { *; }
+-dontwarn androidx.media3.**
+-dontwarn com.google.errorprone.**
+-dontwarn javax.annotation.**
