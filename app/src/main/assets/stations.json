@@ -6007,11 +6007,14 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Slow və rahat",
-      "url": "http://23.88.71.53:4000/stream",
+      "url": "https://radyobozcaada.80.yayin.com.tr/stream",
       "format": "AAC+",
       "bitrate": "64",
       "color": "#D97706",
-      "logo": "logos/tr_476.webp"
+      "logo": "logos/tr_476.webp",
+      "backups": [
+        "http://23.88.71.53:4000/stream"
+      ]
     },
     {
       "id": "tr_477",
@@ -7658,5 +7661,5 @@
       "logo": "logos/tr_628.webp"
     }
   ],
-  "catalogVersion": 210
+  "catalogVersion": 211
 }
