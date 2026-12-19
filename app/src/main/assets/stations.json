@@ -1454,14 +1454,14 @@
       "country": "TR",
       "freq": "93.1 FM",
       "category": "Xəbər və idman",
-      "url": "https://icecasttgrt.ihlasdigitalassets.com/tgrtfm",
+      "url": "http://b01c02nl.mediatriple.net/videoonlylive/mtsxxkzwwuqtglive/broadcast_5fead000e2128.smil/playlist.m3u8",
       "format": "MP3",
       "bitrate": "96",
       "color": "#1D4ED8",
       "id": "tr_068",
       "logo": "logos/tr_068.webp",
       "backups": [
-        "http://b01c02nl.mediatriple.net/videoonlylive/mtsxxkzwwuqtglive/broadcast_5fead000e2128.smil/playlist.m3u8"
+        "https://icecasttgrt.ihlasdigitalassets.com/tgrtfm"
       ]
     },
     {
@@ -4485,14 +4485,14 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Regional",
-      "url": "http://yayin.radyomadyo.com:8770/",
+      "url": "https://stream.xradio.com.tr:8770/stream",
       "format": "AAC+",
       "bitrate": "128",
       "color": "#8B5CF6",
       "logo": "logos/tr_339.webp",
       "backups": [
-        "https://stream.xradio.com.tr:8770/stream",
-        "http://stream.xradio.com.tr:8770/"
+        "http://stream.xradio.com.tr:8770/",
+        "http://yayin.radyomadyo.com:8770/"
       ]
     },
     {
@@ -7661,5 +7661,5 @@
       "logo": "logos/tr_628.webp"
     }
   ],
-  "catalogVersion": 211
+  "catalogVersion": 212
 }
