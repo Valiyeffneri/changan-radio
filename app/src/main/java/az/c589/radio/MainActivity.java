@@ -11,7 +11,6 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
-import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.text.Editable;
@@ -60,6 +59,7 @@ import az.c589.radio.player.RadioPlaybackService;
 import az.c589.radio.ui.AudioSpectrumView;
 import az.c589.radio.ui.StationAdapter;
 import az.c589.radio.ui.StationLogoLoader;
+import az.c589.radio.ui.RadioBackdrop;
 import az.c589.radio.ui.ThemePalette;
 import az.c589.radio.ui.UiUtil;
 
@@ -99,7 +99,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
     private HorizontalScrollView chipScroll;
     private LinearLayout chipRow;
     private RecyclerView recyclerView;
-    private TextView emptyView;
+    private TextView emptyView, resultCount;
     private StationAdapter adapter;
 
     // Floating Now-Playing Dock
@@ -108,7 +108,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
     private ImageView dockLogoImg;
     private TextView dockMono;
     private AudioSpectrumView dockSpectrum;
-    private TextView dockTitle;
+    private TextView dockTitle, dockStatus;
     private TextView dockSub;
     private TextView dockSleepBadge;
     private ImageView dockFav, dockPrev, dockPlay, dockNext, dockExpand;
@@ -125,8 +125,8 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
     private TextView fullSleepPill;
     private AudioSpectrumView fullSpectrum;
     private ImageView fullPrev, fullPlay, fullNext;
-    private ImageView fullVolLow, fullVolHigh;
-    private SeekBar fullVolSeek;
+    private boolean bindingRequested;
+    private String previewAsset;
     private LinearLayout fullFavPill, fullGroupPill, fullEqPill, fullTimerPill;
     private ImageView fullFavIcon, fullGroupIcon, fullEqIcon, fullTimerIcon;
     private TextView fullFavText, fullGroupText, fullEqText, fullTimerText;
@@ -140,12 +140,9 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
             service.addListener(MainActivity.this);
             if (!autoStartAttempted) {
                 autoStartAttempted = true;
-                if (service.getCurrentStation() == null && repo.isAutoPlayOnStart()) {
-                    RadioStation last = repo.getLastStation();
-                    if (last != null) {
-                        service.playStation(last, getQueueForStation(last));
-                    }
-                }
+                if (getIntent().getBooleanExtra("az.c589.radio.VOICE_PLAY", false)
+                        || (repo.isAutoPlayOnStart() && (service.getCurrentStation() == null ||
+                        getIntent().getBooleanExtra("az.c589.radio.READY", false)))) service.resume();
             }
         }
 
@@ -163,15 +160,26 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         repo = RadioRepository.get(this);
         palette = ThemePalette.of(repo.getThemeMode());
 
+        RadioStation last = repo.getLastStation();
+        if (last != null && "TR".equals(last.country)) activeTab = TAB_TR;
         buildUi();
         applyTheme();
-        refreshList();
+        RadioSearch.warm(repo.getAllStations());
+        // Pre-warm first 24 visible station logos on background threads for instant 60 FPS scroll
+        List<RadioStation> initial = (activeTab == TAB_TR) ? repo.getTrStations() : repo.getAzStations();
+        List<String> warmPaths = new ArrayList<>(24);
+        for (int i = 0; i < Math.min(24, initial.size()); i++) {
+            String lp = initial.get(i).logoAsset;
+            if (lp != null && !lp.isEmpty()) warmPaths.add(lp);
+        }
+        StationLogoLoader.preload(this, warmPaths);
 
         Intent svcIntent = new Intent(this, RadioPlaybackService.class);
-        bindService(svcIntent, conn, Context.BIND_AUTO_CREATE);
+        bindingRequested = bindService(svcIntent, conn, Context.BIND_AUTO_CREATE);
 
         // Silent background OTA catalog check (max once per 24h)
         StationCatalogUpdater.syncIfStaleAsync(this, (updated, msg) -> {
+            if (isFinishing() || isDestroyed()) return;
             if (updated) {
                 rebuildChips();
                 refreshList();
@@ -179,13 +187,25 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         });
     }
 
-    @Override
-    protected void onDestroy() {
-        if (bound && service != null) {
-            service.removeListener(this);
-            unbindService(conn);
-            bound = false;
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent.getBooleanExtra("az.c589.radio.VOICE_PLAY", false) ||
+                (intent.getBooleanExtra("az.c589.radio.READY", false) && repo.isAutoPlayOnStart())) {
+            if (service != null) service.resume();
+            else autoStartAttempted = false;
         }
+    }
+
+    @Override public void onRadioClosed() {
+        if (!isFinishing()) finishAndRemoveTask();
+    }
+
+    @Override protected void onDestroy() {
+        if (service != null) service.removeListener(this);
+        if (bindingRequested) unbindService(conn);
+        bound = bindingRequested = false;
+        service = null;
         super.onDestroy();
     }
 
@@ -226,26 +246,390 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
                 case KeyEvent.KEYCODE_MEDIA_STOP:
                     if (!isRepeat) service.pause();
                     return true;
-                case KeyEvent.KEYCODE_VOLUME_MUTE:
-                    if (!isRepeat) {
-                        boolean m = service.toggleMute();
-                        updateMuteUi();
-                        Toast.makeText(this, m ? "Səs söndürüldü" : "Səs aktivləşdirildi", Toast.LENGTH_SHORT).show();
-                    }
-                    return true;
-                case KeyEvent.KEYCODE_VOLUME_UP:
-                case KeyEvent.KEYCODE_VOLUME_DOWN:
-                    if (fullPlayerVisible && fullVolSeek != null) {
-                        fullVolSeek.postDelayed(() -> {
-                            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
-                            if (am != null) fullVolSeek.setProgress(am.getStreamVolume(AudioManager.STREAM_MUSIC));
-                        }, 60L);
-                    }
-                    break;
             }
         }
         return super.onKeyDown(keyCode, event);
     }
+
+    private AlertDialog activeDialog;
+    private ImageView radioMic, playerMic;
+    private final android.content.BroadcastReceiver commands = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context ctx, Intent msg) {
+            String phrase = msg.getStringExtra("phrase");
+            if (phrase == null || phrase.length() > 240 || isFinishing() || isDestroyed()
+                    || android.os.SystemClock.elapsedRealtime() > msg.getLongExtra("deadline", 0)) return;
+            boolean dedicated = msg.getBooleanExtra("radioOnly", false);
+            int result;
+            try {
+                result = voice(phrase.trim(), dedicated);
+                if (result == 0 && dedicated) result = feedback("Stansiyanın adını deyin və ya “kömək” söyləyin", -1);
+            } catch (RuntimeException e) {
+                android.util.Log.e("RadioFlow", "Command failed", e);
+                result = feedback("Əmri yerinə yetirmək olmadı", -1);
+            }
+            if (isOrderedBroadcast()) setResultCode(result);
+        }
+    };
+
+    @Override protected void onStart() {
+        super.onStart();
+        androidx.core.content.ContextCompat.registerReceiver(this, commands,
+                new android.content.IntentFilter("az.c589.radio.COMMAND"),
+                "az.c589.permission.RADIO_CONTROL", null, androidx.core.content.ContextCompat.RECEIVER_EXPORTED);
+    }
+
+    @Override protected void onStop() {
+        unregisterReceiver(commands);
+        super.onStop();
+    }
+
+    private int feedback(String text, int result) {
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+        return result;
+    }
+
+    private ImageView microphone() {
+        ImageView mic = makeHeaderIconBtn();
+        mic.setContentDescription("Səsli idarəetmə. Nümunələr üçün basıb saxlayın");
+        mic.setOnClickListener(v -> {
+            Intent trigger = new Intent("az.c589.action.VOICE_ASSISTANT_TRIGGER")
+                    .setClassName("az.c589.telematics.agent", "az.c589.telematics.agent.voice.AzVoiceTriggerReceiver")
+                    .putExtra("radioOnly", true);
+            sendBroadcast(trigger, "az.c589.permission.RADIO_CONTROL");
+        });
+        mic.setOnLongClickListener(v -> { voiceHelp(); return true; });
+        return mic;
+    }
+
+    private void voiceHelp() {
+        showLuxuryChoiceList("Səsli idarəetmə", "Mikrofonu basın və bir əmr deyin", new String[]{
+            "“Xəzər FM-i aç”  ·  “106 FM oxut”", "“Pop axtar”  ·  “İkinci nəticəni oxut”",
+            "“Növbəti stansiya”  ·  “Fasilə ver”  ·  “Davam et”",
+            "“Sevimlilərə əlavə et”  ·  “Sevimliləri göstər”", "“Türkiyə radioları”  ·  “Son mahnılar”",
+            "“Yol qrupu yarat”  ·  “Yol qrupuna əlavə et”", "“Tam ekran”  ·  “Siyahıya qayıt”",
+            "“Taymer 30 dəqiqə”  ·  “Taymeri söndür”", "“Ekvalayzer rok”  ·  “Bas 25 faiz”",
+            "“Açıq rejim”  ·  “Avtomatik oxutmanı aktiv et”",
+            "“Yeni stansiya”  ·  “Adı …”  ·  “Tezlik …”  ·  “Ünvan …”",
+            "“Ölkə Türkiyə”  ·  “Əlavə et”  ·  “Ləğv et”", "“Ayarlar”  ·  “Radionu bağla”"
+        }, null);
+    }
+
+    private void dismissPanel() {
+        if (activeDialog != null) activeDialog.dismiss();
+        activeDialog = null;
+    }
+
+    private void browse(int tab) {
+        dismissPanel();
+        setFullPlayerVisible(false);
+        selectTab(tab);
+    }
+
+    private int chooseStation(String query, boolean play) {
+        RadioSearch lookup = new RadioSearch(query);
+        List<RadioStation> matches = new ArrayList<>(), exact = new ArrayList<>();
+        for (RadioStation station : repo.getAllStations()) {
+            if (lookup.exact(station)) exact.add(station);
+            if (lookup.matches(station)) matches.add(station);
+        }
+        if (play && (exact.size() == 1 || matches.size() == 1)) {
+            RadioStation station = exact.isEmpty() ? matches.get(0) : exact.get(0);
+            browse("TR".equals(station.country) ? TAB_TR : TAB_AZ);
+            int pos = adapter.getItems().indexOf(station);
+            if (pos >= 0) recyclerView.scrollToPosition(pos);
+            service.playStation(station, adapter.getItems());
+            return 1;
+        }
+        if (play && matches.isEmpty()) return 0;
+        dismissPanel();
+        setFullPlayerVisible(false);
+        searchInput.setText(query);
+        if (play && matches.size() > 1) {
+            feedback("Bir neçə nəticə var. Nəticənin nömrəsini deyin", 1);
+        }
+        return 1;
+    }
+
+    private int voice(String original, boolean mic) {
+        String q = RadioWords.fold(original);
+        if (q.isEmpty() || service == null) return 0;
+        boolean prefix = q.startsWith("radio ");
+        if (prefix) q = q.substring(6).trim();
+        boolean local = mic || prefix;
+        RadioStation station = currentPreview();
+        if (q.matches("radionu bagla|radiodan cix") || (local && q.matches("cix|bagla|sondur"))) {
+            if (activeDialog != null && q.equals("bagla")) { dismissPanel(); return 1; }
+            exitApplicationCompletely(); return 2;
+        }
+        if (q.matches("radionu dayandir|yayimi dayandir|fasile ver|pauza|radio pauza") || (local && q.matches("saxla|dayan|dayandir"))) {
+            service.pause(); return 2;
+        }
+        if ((local && q.equals("ac")) || q.matches("radionu ac|yayimi baslat|davam et|oxut|oynat|radionu oxut|radionu davam etdir")) { service.resume(); return 1; }
+        if (q.matches("(novbeti|sonraki)( stansiya(ya)?| radio(ya)?| kanal)?( kec| ac| oxut)?")) { service.playNext(); return 1; }
+        if (q.matches("(evvelki|onceki)( stansiya(ya)?| radio(ya)?| kanal)?( kec| ac| oxut)?")) { service.playPrevious(); return 1; }
+        if (q.matches("sesli emrler|radio komek|komek") && local) { dismissPanel(); voiceHelp(); return 1; }
+        if (q.matches("legv et|geri qayit|geri|paneli bagla") && (local || activeDialog != null)) {
+            if (activeDialog != null) dismissPanel(); else onBackPressed(); return 1;
+        }
+        if (q.matches("tam ekran(a kec)?|pleyeri ac|surus rejimi")) { dismissPanel(); setFullPlayerVisible(true); return 1; }
+        if (q.matches("siyahiya qayit|pleyeri bagla|stansiyalari goster|axtarisi temizle|hamisini goster")) {
+            browse(activeTab); return 1;
+        }
+        if (q.matches("sevimlileri oxut|sevimlilerimi oxut|son dinlenilenleri oxut")) {
+            showRecentsInFavTab = q.startsWith("son ");
+            browse(TAB_FAV);
+            if (adapter.getItems().isEmpty()) return feedback("Siyahı boşdur", -1);
+            service.playStation(adapter.getItems().get(0),adapter.getItems()); return 1;
+        }
+        if (q.matches("(bu stansiyani |bunu )?(sevimliler(e|ime)? elave et|sevimli et|favoritlere elave et|sevimlilerden cixar|sevimlilerden sil)")) {
+            if (station == null) return -1;
+            boolean add = !q.contains("cixar") && !q.endsWith("sil");
+            if (repo.isFavorite(station.id) != add) repo.toggleFavorite(station.id);
+            refreshList(); updateDockFavorite();
+            return feedback(add ? "Sevimlilərə əlavə edildi" : "Sevimlilərdən çıxarıldı",1);
+        }
+        if (q.matches("sevimliler(i|im)?( goster| ac)?|favoritler(i)?( goster)?|son dinlenilenler(i)?( goster)?")) {
+            showRecentsInFavTab = q.startsWith("son "); browse(TAB_FAV); return 1;
+        }
+        if (q.matches("son mahnilar(i)?( goster)?|mahni tarixcesi")) { dismissPanel(); showSongHistoryDialog(); return 1; }
+        if (activeDialog != null && (q.equals("olke azerbaycan") || q.equals("olke turkiye"))) {
+            Spinner country = activeDialog.findViewById(R.id.voice_country);
+            if (country != null) { country.setSelection(q.endsWith("turkiye") ? 1 : 0); return 1; }
+        }
+        if (q.matches("(azerbaycan|turkiye|turk)( radiolari(ni)?| stansiyalari(ni)?)?( goster| ac)?")) {
+            browse(q.startsWith("az") ? TAB_AZ : TAB_TR); return 1;
+        }
+        if (q.matches("stansiya secimleri|stansiya menyusu|qrupa elave et") && station != null) {
+            dismissPanel();
+            if (q.startsWith("qrupa")) showAssignGroupsDialog(station); else showStationOptionsDialog(station);
+            return 1;
+        }
+        if (q.matches("qruplar(i)?( goster| ac)?")) { browse(TAB_GROUPS); return 1; }
+        if (q.matches("yeni qrup|qrup yarat")) { dismissPanel(); showCreateGroupDialog(null); return 1; }
+        if (q.endsWith(" qrupu yarat") || q.startsWith("qrup yarat ")) {
+            String name = original.replaceFirst("(?iu)^radio +", "").replaceFirst("(?iu)^qrup +yarat +","")
+                    .replaceFirst("(?iu) +qrupu +yarat[.!?]*$","").trim();
+            if (name.length() > 32 || name.isEmpty()) return -1;
+            for (StationGroup g : repo.getGroups()) if (RadioWords.fold(g.name).equals(RadioWords.fold(name))) return feedback("Bu qrup mövcuddur", -1);
+            activeGroupId = repo.createGroup(name,"").id; browse(TAB_GROUPS); return 1;
+        }
+        if (q.matches(".+ qrup(una elave et|undan cixar|unu ac|unu sil|unu goster)")) {
+            String name = q.substring(0,q.lastIndexOf(" qrup"));
+            for (StationGroup g : repo.getGroups()) if (RadioWords.fold(g.name).equals(name)) {
+                if (q.endsWith("sil")) { dismissPanel(); confirmDeleteGroup(g); return 1; }
+                if (q.endsWith("et") || q.endsWith("cixar")) {
+                    if (station == null) return -1;
+                    if (g.stationIds.contains(station.id) != q.endsWith("et")) repo.toggleStationInGroup(g.id,station.id);
+                }
+                activeGroupId = g.id; browse(TAB_GROUPS); return 1;
+            }
+            return feedback("Qrup tapılmadı", -1);
+        }
+
+
+        if (q.matches("taymer(i)?( ac)?|yuxu taymeri")) { dismissPanel(); showSleepTimerDialog(); return 1; }
+        if (q.matches("(taymer(i)?|yuxu taymerini) (sondur|legv et|bagla)")) { service.setSleepTimerMinutes(0); return feedback("Taymer söndürüldü",1); }
+        if (q.startsWith("taymer ") || q.startsWith("taymeri ") || q.contains(" deqiqe sonra radionu sondur") || q.endsWith(" deqiqe taymer") || q.endsWith(" deqiqelik taymer qur")) {
+            int mins = RadioWords.number(q);
+            if (mins < 1 || mins > 180) return feedback("1–180 dəqiqə seçin", -1);
+            dismissPanel(); service.setSleepTimerMinutes(mins); return feedback("Taymer · " + mins + " dəqiqə",1);
+        }
+        if (q.matches("ayarlar(i)?( ac)?|tenzimlemeler(i)?( ac)?") && local) { dismissPanel(); showSettingsDialog(); return 1; }
+        if (q.matches("stansiyalari yenile|kataloqu yenile|radio siyahisini yenile")) {
+            StationCatalogUpdater.syncNowAsync(this,false,(ok,text) -> {
+                if (isDestroyed() || isFinishing()) return;
+                if (ok) { rebuildChips(); refreshList(); }
+                feedback(text,1);
+            });
+            return feedback("Kataloq yoxlanılır",1);
+        }
+        if (q.matches("stansiya elave et|yeni stansiya|yeni radio elave et")) { dismissPanel(); showAddStationDialog(); return 1; }
+        if (q.matches("stansiyani sil|bu stansiyani sil") && station != null && station.isCustom) {
+            dismissPanel();
+            TextView msg = new TextView(this); msg.setText(station.name); msg.setTextColor(palette.textPrimary);
+            showLuxuryModal("Stansiya silinsin?",null,msg,"Sil",() -> {
+                repo.deleteCustomStation(station.id); refreshList();
+            },"Ləğv et",null); return 1;
+        }
+        if (local && q.matches("ekrani aciq saxla|ekranin sonmesine icaze ver")) {
+            dismissPanel(); repo.setKeepScreenOn(q.startsWith("ekrani aciq")); applyTheme(); return 1;
+        }
+        if (q.matches("(avtomatik oxutma(ni)?|avtomatik baslama(ni)?|ekrani aciq saxla) (aktiv et|deaktiv et|sondur|ac|bagla)")) {
+            boolean enabled = q.endsWith(" aktiv et") || q.endsWith(" ac");
+            if (q.startsWith("ekran")) repo.setKeepScreenOn(enabled); else repo.setAutoPlayOnStart(enabled);
+            dismissPanel(); applyTheme(); return feedback(enabled ? "Aktiv edildi" : "Söndürüldü",1);
+        }
+        if (q.matches("(aciq|tund|qaranliq|gece|gunduz) rejim(i|ine kec)?|temani deyis")) {
+            dismissPanel();
+            if (q.equals("temani deyis")) cycleTheme();
+            else {
+                int mode = q.startsWith("aciq") || q.startsWith("gunduz") ? 2 : q.startsWith("tund") ? 0 : 1;
+                repo.setThemeMode(mode); palette = ThemePalette.of(mode); applyTheme();
+            }
+            return 1;
+        }
+        q = q.replace("ekolayzer","ekvalayzer").replace("ekvalizer","ekvalayzer");
+        if (q.matches("ekvalayzer(i)?( goster)?|ses profili")) { dismissPanel(); showEqDialog(); return 1; }
+        q = q.replace("bas gucu ", "bas ").replace("bas gucunu ", "bas ").replace("ses guclendirmesini ", "ses guclendirme ");
+        if (q.startsWith("ekvalayzer") || q.startsWith("ses profili ") || q.matches("(bas|bass|ses guclendirme) [0-9]+( faiz)?")) {
+            boolean enable = !q.endsWith("sondur") && !q.endsWith("bagla") && !q.endsWith("deaktiv et");
+            if (q.endsWith("sifirla")) { repo.setEqPreset(1); repo.setBassStrength(250); repo.setLoudnessGain(180); }
+            else if (q.startsWith("bas") || q.startsWith("ses guclendirme")) {
+                int percent = RadioWords.number(q);
+                if (percent < 0 || percent > 100) return feedback("0–100 faiz seçin", -1);
+                if (q.startsWith("bas")) repo.setBassStrength(percent*10); else repo.setLoudnessGain(percent*6);
+            } else if (q.contains(" zolaq ")) {
+                java.util.regex.Matcher band = java.util.regex.Pattern.compile(".* zolaq ([1-5]) (minus |menfi |plus |musbet )?([0-9]{1,2})( db| desibel)?").matcher(q);
+                if (!band.matches()) return feedback("Məsələn, ekvalayzer zolaq 2 müsbət 3", -1);
+                int level = Integer.parseInt(band.group(3));
+                if (level > 12) return feedback("Maksimum 12 dB", -1);
+                short[] gains = service.getActiveBandGains();
+                gains[Integer.parseInt(band.group(1))-1] = (short)(level * (q.contains("minus") || q.contains("menfi") ? -100 : 100));
+                repo.setCustomEqBands(gains); repo.setEqPreset(RadioPlaybackService.PRESET_CUSTOM);
+            } else if (enable && !q.endsWith(" ac") && !q.endsWith("aktiv et")) {
+                String[] aliases = {"normal","avto","bas","pop","rok","caz","mugam","xususi"};
+                int index = -1;
+                for (int i=0;i<aliases.length;i++) if (q.contains(" "+aliases[i])) index=i;
+                if (index < 0) return feedback("Səs profili tapılmadı", -1);
+                repo.setEqPreset(index);
+            }
+            repo.setEqEnabled(enable); service.applyEqFromPrefs(); updateEqIndicator();
+            styleHeaderIcon(btnEq,R.drawable.ic_equalizer,enable);
+            if (activeDialog != null) { dismissPanel(); showEqDialog(); }
+            return feedback(enable ? "Səs profili yeniləndi" : "Ekvalayzer söndürüldü",1);
+        }
+        if (activeDialog != null) {
+            View panel = activeDialog.getWindow().getDecorView();
+            if (q.matches("hazir|tesdiq et|yadda saxla|elave et|yarat|sil|sifirla|bagla")) {
+                if (voiceButton(panel,q)) return 1;
+            }
+            if (local && (q.startsWith("adi ") || q.startsWith("tezlik ") || q.startsWith("unvan "))) {
+                String value = original.substring(original.indexOf(' ')+1).trim();
+                if (q.startsWith("unvan ")) value = value.replace(" nöqtə ", ".").replace(" slash ","/").replace(" ","");
+                if (voiceField(panel,q,value)) return 1;
+            }
+        }
+        if (q.matches("(birinci|ikinci|ucuncu|dorduncu|besinci|altinci|[0-9]{1,2}) (netice(ni)?|stansiyani)( sec| oxut| ac)?")) {
+            int index = RadioWords.number(q)-1;
+            if (index < 0 || index >= adapter.getItems().size()) return feedback("Bu nəticə yoxdur",-1);
+            RadioStation chosen = adapter.getItems().get(index);
+            service.playStation(chosen,adapter.getItems());
+            if (!searchQuery.isEmpty()) {
+                browse("TR".equals(chosen.country) ? TAB_TR : TAB_AZ);
+                index = adapter.getItems().indexOf(chosen);
+            }
+            if (index >= 0) recyclerView.scrollToPosition(index);
+            return 1;
+        }
+        if (q.matches("axtar(is)?|axtarisi ac")) { browse(activeTab); searchInput.requestFocus(); return feedback("Mikrofonu basın və stansiyanın adını deyin",1); }
+        boolean search = q.startsWith("axtar ") || q.endsWith(" axtar") || q.endsWith(" tap") || q.endsWith(" goster");
+        boolean play = q.endsWith(" oxut") || q.endsWith(" cal") || q.endsWith(" dinle") || q.endsWith(" ac") || q.endsWith(" qoy");
+        if (!local && !play && !search && !q.endsWith(" fm")) {
+            RadioSearch lookup = new RadioSearch(q);
+            for (RadioStation candidate : repo.getAllStations())
+                if (q.length() >= 4 && lookup.exact(candidate)) return chooseStation(q,true);
+            return 0;
+        }
+        String query = q.replaceFirst("^(axtar|oxut|dinle|oynat) ", "").replaceFirst(" (oxut|cal|dinle|ac|qoy|axtar|tap|goster)$","")
+                .replaceFirst(" (stansiyasini|radiosunu|radiolari|radiolarini)$","").replaceFirst(" (i|ni|nu)$","");
+        if (query.isEmpty()) return 0;
+        if (!local && search && !query.contains("radio") && !query.contains("fm")) {
+            if (query.length() < 3) return 0;
+            RadioSearch lookup = new RadioSearch(query);
+            boolean relevant = false;
+            for (RadioStation candidate : repo.getAllStations()) if (lookup.matches(candidate)) { relevant = true; break; }
+            if (!relevant) return 0;
+        }
+        int result = chooseStation(query, !search);
+        if (result == 0 && local) return chooseStation(query, false);
+        return result;
+    }
+
+    private boolean voiceButton(View view, String query) {
+        if (view instanceof TextView && view.isClickable() && view.isEnabled()) {
+            String label = RadioWords.fold(((TextView)view).getText().toString());
+            if (label.equals(query) || (query.equals("tesdiq et") && label.matches("sil|yarat|hazir|yadda saxla|elave et")))
+                return view.performClick();
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup)view;
+            for (int i=0;i<group.getChildCount();i++) if (voiceButton(group.getChildAt(i),query)) return true;
+        }
+        return false;
+    }
+
+    private boolean voiceField(View view, String q, String value) {
+        if (view instanceof EditText) {
+            EditText field = (EditText)view;
+            String hint = RadioWords.fold(String.valueOf(field.getHint()));
+            if (hint.contains(q.startsWith("adi ") ? "ad" : q.startsWith("tezlik ") ? "tezlik" : "unvan")) {
+                field.setText(value); return true;
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup)view;
+            for (int i=0;i<group.getChildCount();i++) if (voiceField(group.getChildAt(i),q,value)) return true;
+        }
+        return false;
+    }
+
+
+    private int accent, bright, ink;
+    private String themedAsset;
+    private boolean sampled;
+    private void stationStyle(RadioStation station, Bitmap art) {
+        if (station == null) return;
+        if (station.id.equals(themedAsset) && (sampled || art == null)) return;
+        themedAsset = station.id;
+        sampled = art != null;
+        accent = RadioBackdrop.sample(art, station.accentColor());
+        bright = RadioBackdrop.tone(accent, .37f, 1f);
+        ink = RadioBackdrop.tone(accent, .72f, .24f);
+        int strong = RadioBackdrop.tone(accent, .79f, .58f);
+        int readable = palette.isLight ? strong : bright;
+        playerDock.setBackground(new RadioBackdrop(false, false, accent));
+        fullOverlay.setBackground(new RadioBackdrop(true, palette.isLight, accent));
+        rootFrame.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{UiUtil.blend(palette.bgRoot, accent, palette.isLight ? .09f : .15f),
+                        palette.bgRoot, palette.bgRoot}));
+        for (ImageView mic : new ImageView[]{radioMic,playerMic}) styleMic(mic);
+        dockStatus.setTextColor(bright);
+        dockSub.setTextColor(0xFFE1E6EC);
+        dockSpectrum.setBarColor(bright);
+        fullSpectrum.setBarColor(readable);
+        for (ImageView b : new ImageView[]{dockPrev,dockNext,dockFav,dockExpand}) {
+            b.setBackground(UiUtil.rippleRounded(this,0x22000000,0x55FFFFFF,28f,0x30FFFFFF,.8f));
+        }
+        UiUtil.setTintedIcon(dockPrev,R.drawable.ic_prev,bright);
+        UiUtil.setTintedIcon(dockNext,R.drawable.ic_next,bright);
+        UiUtil.setTintedIcon(dockExpand,R.drawable.ic_expand,bright);
+        UiUtil.setTintedIcon(fullPrev,R.drawable.ic_prev,readable);
+        UiUtil.setTintedIcon(fullNext,R.drawable.ic_next,readable);
+        UiUtil.setTintedIcon(fullCloseBtn,R.drawable.ic_chevron_down,readable);
+        UiUtil.setTintedIcon(fullGroupIcon,R.drawable.ic_folder,readable);
+        UiUtil.setTintedIcon(fullTimerIcon,R.drawable.ic_timer,readable);
+        dockPlay.setBackground(UiUtil.rippleGradientPill(this,Color.WHITE,bright,0x66FFFFFF,36f));
+        fullPlay.setBackground(UiUtil.rippleGradientPill(this,Color.WHITE,bright,0x66FFFFFF,54f));
+        fullFreqPill.setBackground(UiUtil.roundedBg(this,UiUtil.withAlpha(readable,32),18f,UiUtil.withAlpha(readable,110),1f));
+        fullFreqPill.setTextColor(readable);
+        for (LinearLayout pill : new LinearLayout[]{fullGroupPill,fullFavPill,fullEqPill,fullTimerPill})
+            pill.setBackground(UiUtil.rippleRounded(this,UiUtil.withAlpha(readable,22),0x33FFFFFF,19f,UiUtil.withAlpha(readable,52),1f));
+        updateDockFavorite();
+        updateEqIndicator();
+        updateTabStyles();
+        rebuildChips();
+        styleHeaderIcon(btnEq, R.drawable.ic_equalizer, repo.isEqEnabled());
+        adapter.setAccent(readable);
+    }
+
+    private void styleMic(ImageView mic) {
+        int color = bright == 0 ? 0xFF93E6FF : bright;
+        mic.setBackground(UiUtil.rippleRounded(this,color,0x66FFFFFF,26f,0,0));
+        UiUtil.setTintedIcon(mic,R.drawable.ic_radio_mic,ink == 0 ? 0xFF142436 : ink);
+    }
+
+
 
     private void buildUi() {
         rootFrame = new FrameLayout(this);
@@ -273,8 +657,9 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         headerBar.addView(logoBadge, lbp);
 
         brandTitle = new TextView(this);
-        brandTitle.setText("Changan radio");
-        brandTitle.setTextSize(22f);
+        brandTitle.setText("Changan Radio");
+        brandTitle.setTextSize(21f);
+        brandTitle.setSingleLine(true);
         brandTitle.setTypeface(Typeface.DEFAULT_BOLD);
         brandTitle.setLetterSpacing(-0.01f);
         brandTitle.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -295,6 +680,8 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         btnSettings.setOnClickListener(v -> showSettingsDialog());
         btnPower.setOnClickListener(v -> exitApplicationCompletely());
 
+        radioMic = microphone();
+        headerBar.addView(radioMic);
         headerBar.addView(btnEq);
         headerBar.addView(btnTimer);
         headerBar.addView(btnTheme);
@@ -320,7 +707,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
 
         searchInput = new EditText(this);
         searchInput.setBackground(null);
-        searchInput.setHint("Stansiya, tezlik və ya janr axtar...");
+        searchInput.setHint("Stansiya, tezlik və ya janr axtar");
         searchInput.setTextSize(14.5f);
         searchInput.setSingleLine(true);
         searchInput.setPadding(UiUtil.dp(this, 12), 0, UiUtil.dp(this, 8), 0);
@@ -331,6 +718,8 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
                 searchQuery = s != null ? s.toString().trim() : "";
                 searchClear.setVisibility(searchQuery.isEmpty() ? View.GONE : View.VISIBLE);
                 refreshList();
+                updateTabStyles();
+                recyclerView.scrollToPosition(0);
             }
             @Override public void afterTextChanged(Editable s) {}
         });
@@ -350,7 +739,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         tabBar = new LinearLayout(this);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams tbp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, UiUtil.dp(this, 50));
+                ViewGroup.LayoutParams.MATCH_PARENT, UiUtil.dp(this, 63));
         tbp.topMargin = UiUtil.dp(this, 12);
         tabBar.setLayoutParams(tbp);
         tabBar.setPadding(UiUtil.dp(this, 5), UiUtil.dp(this, 5), UiUtil.dp(this, 5), UiUtil.dp(this, 5));
@@ -388,7 +777,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
             tabLabels[i] = tv;
             tabBar.addView(item);
         }
-        mainContainer.addView(tabBar);
+
 
         // 4. MINIMAL CATEGORY / GROUP PILLS
         chipScroll = new HorizontalScrollView(this);
@@ -402,6 +791,12 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
         chipScroll.addView(chipRow);
         mainContainer.addView(chipScroll);
+        resultCount = new TextView(this);
+        resultCount.setTextSize(14);
+        resultCount.setTypeface(Typeface.DEFAULT_BOLD);
+        resultCount.setVisibility(View.GONE);
+        resultCount.setPadding(UiUtil.dp(this,6),UiUtil.dp(this,14),0,UiUtil.dp(this,4));
+        mainContainer.addView(resultCount);
 
         // 5. SYMMETRICAL 2-COLUMN STATION GRID
         FrameLayout listHost = new FrameLayout(this);
@@ -411,9 +806,12 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         listHost.setLayoutParams(lhp);
 
         recyclerView = new RecyclerView(this);
-        recyclerView.setLayoutManager(new GridLayoutManager(this, 2));
+        GridLayoutManager glm = new GridLayoutManager(this, 2);
+        glm.setInitialPrefetchItemCount(12);
+        recyclerView.setLayoutManager(glm);
         recyclerView.setHasFixedSize(true);
-        recyclerView.setItemViewCacheSize(24);
+        recyclerView.setItemViewCacheSize(28);
+        recyclerView.setDrawingCacheEnabled(false);
         RecyclerView.ItemAnimator ia = recyclerView.getItemAnimator();
         if (ia instanceof SimpleItemAnimator) {
             ((SimpleItemAnimator) ia).setSupportsChangeAnimations(false);
@@ -426,6 +824,11 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
             public void onStationClick(RadioStation station) {
                 if (service != null) {
                     service.playStation(station, adapter.getItems());
+                    if (!searchQuery.isEmpty()) {
+                        browse("TR".equals(station.country) ? TAB_TR : TAB_AZ);
+                        int pos = adapter.getItems().indexOf(station);
+                        if (pos >= 0) recyclerView.scrollToPosition(pos);
+                    }
                 }
             }
 
@@ -455,10 +858,11 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         listHost.addView(emptyView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         mainContainer.addView(listHost);
+        mainContainer.addView(tabBar);
 
         // 6. FLOATING GLASS NOW-PLAYING CONSOLE
         buildPlayerDock();
-        mainContainer.addView(playerDock);
+        mainContainer.addView(playerDock, 1);
 
         // 7. FULL-SCREEN DRIVING MODE OVERLAY
         buildFullPlayerOverlay();
@@ -483,17 +887,18 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         playerDock.setOrientation(LinearLayout.HORIZONTAL);
         playerDock.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams pdp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, UiUtil.dp(this, 90));
-        pdp.topMargin = UiUtil.dp(this, 8);
+                ViewGroup.LayoutParams.MATCH_PARENT, UiUtil.dp(this, 208));
+        pdp.topMargin = UiUtil.dp(this, 14);
         playerDock.setLayoutParams(pdp);
-        playerDock.setPadding(UiUtil.dp(this, 14), UiUtil.dp(this, 12), UiUtil.dp(this, 14), UiUtil.dp(this, 12));
+        playerDock.setPadding(UiUtil.dp(this, 34), 0, UiUtil.dp(this, 22), 0);
+        UiUtil.clipRounded(playerDock, 23f);
 
-        // Real Station Logo in Dock
+        // Real Station Logo in Dock (Crisp full-bleed squircle with subtle metallic glass frame)
         dockLogoWrap = new FrameLayout(this);
-        LinearLayout.LayoutParams dtp = new LinearLayout.LayoutParams(UiUtil.dp(this, 60), UiUtil.dp(this, 60));
-        dtp.setMarginEnd(UiUtil.dp(this, 14));
+        LinearLayout.LayoutParams dtp = new LinearLayout.LayoutParams(UiUtil.dp(this, 146), UiUtil.dp(this, 146));
+        dtp.setMarginEnd(UiUtil.dp(this, 36));
         dockLogoWrap.setLayoutParams(dtp);
-        UiUtil.clipRounded(dockLogoWrap, 14f);
+        UiUtil.clipRounded(dockLogoWrap, 28f);
 
         dockLogoImg = new ImageView(this);
         dockLogoImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -508,6 +913,12 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         dockMono.setText("FM");
         dockLogoWrap.addView(dockMono, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        View dockLogoRim = new View(this);
+        dockLogoRim.setBackground(UiUtil.roundedBg(this, 0x00000000, 28f, 0x44FFFFFF, 1.4f));
+        dockLogoWrap.addView(dockLogoRim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         dockLogoWrap.setOnClickListener(v -> setFullPlayerVisible(true));
         playerDock.addView(dockLogoWrap);
 
@@ -523,7 +934,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
 
         dockTitle = new TextView(this);
         dockTitle.setText("Changan radio");
-        dockTitle.setTextSize(16.5f);
+        dockTitle.setTextSize(25f);
         dockTitle.setTypeface(Typeface.DEFAULT_BOLD);
         dockTitle.setMaxLines(1);
         dockTitle.setEllipsize(TextUtils.TruncateAt.END);
@@ -536,34 +947,46 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         dockSleepBadge.setPadding(UiUtil.dp(this, 8), UiUtil.dp(this, 2), UiUtil.dp(this, 8), UiUtil.dp(this, 2));
         dockSleepBadge.setVisibility(View.GONE);
         topRow.addView(dockSleepBadge);
+        dockStatus = new TextView(this);
+        dockStatus.setTextSize(11.5f);
+        dockStatus.setTypeface(Typeface.DEFAULT_BOLD);
+        dockStatus.setLetterSpacing(.08f);
+        dockStatus.setSingleLine(true);
+        dockStatus.setEllipsize(TextUtils.TruncateAt.END);
+        dockStatus.setPadding(0, 0, 0, UiUtil.dp(this, 4));
+        LinearLayout signal = new LinearLayout(this);
+        signal.setGravity(Gravity.CENTER_VERTICAL);
+        signal.addView(dockStatus);
+        center.addView(signal);
         center.addView(topRow);
 
         dockSub = new TextView(this);
         dockSub.setText("Stansiya seçin");
-        dockSub.setTextSize(12.5f);
+        dockSub.setTextSize(14f);
         dockSub.setMaxLines(1);
-        dockSub.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+        dockSub.setEllipsize(TextUtils.TruncateAt.END);
         dockSub.setMarqueeRepeatLimit(-1);
         dockSub.setSelected(true);
         center.addView(dockSub);
 
         dockSpectrum = new AudioSpectrumView(this);
-        dockSpectrum.setBarCount(16);
-        LinearLayout.LayoutParams dsp = new LinearLayout.LayoutParams(UiUtil.dp(this, 140), UiUtil.dp(this, 15));
-        dsp.topMargin = UiUtil.dp(this, 5);
+        dockSpectrum.setBarCount(13);
+        LinearLayout.LayoutParams dsp = new LinearLayout.LayoutParams(UiUtil.dp(this, 70), UiUtil.dp(this, 16));
+        dsp.setMarginStart(UiUtil.dp(this, 14));
         dockSpectrum.setLayoutParams(dsp);
-        center.addView(dockSpectrum);
+        signal.addView(dockSpectrum);
         playerDock.addView(center);
 
-        dockFav = makeDockIconBtn(40, 40, 10);
-        dockPrev = makeDockIconBtn(44, 44, 11);
-        dockPlay = makeDockIconBtn(56, 56, 15);
-        dockNext = makeDockIconBtn(44, 44, 11);
-        dockExpand = makeDockIconBtn(40, 40, 10);
+        dockFav = makeDockIconBtn(50, 50, 12);
+        dockPrev = makeDockIconBtn(54, 54, 14);
+        dockPlay = makeDockIconBtn(70, 70, 19);
+        dockNext = makeDockIconBtn(54, 54, 14);
+        dockExpand = makeDockIconBtn(50, 50, 12);
 
         dockFav.setOnClickListener(v -> {
-            if (service != null && service.getCurrentStation() != null) {
-                repo.toggleFavorite(service.getCurrentStation().id);
+            RadioStation selected = currentPreview();
+            if (selected != null) {
+                repo.toggleFavorite(selected.id);
                 refreshList();
                 updateDockFavorite();
             }
@@ -573,11 +996,19 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         dockNext.setOnClickListener(v -> { if (service != null) service.playNext(); });
         dockExpand.setOnClickListener(v -> setFullPlayerVisible(true));
 
-        playerDock.addView(dockFav);
-        playerDock.addView(dockPrev);
-        playerDock.addView(dockPlay);
-        playerDock.addView(dockNext);
-        playerDock.addView(dockExpand);
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams transport = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,UiUtil.dp(this,72));
+        transport.topMargin = UiUtil.dp(this,17);
+        center.addView(controls,transport);
+        ((LinearLayout.LayoutParams)dockPrev.getLayoutParams()).setMarginStart(0);
+        controls.addView(dockPrev);
+        controls.addView(dockPlay);
+        controls.addView(dockNext);
+        controls.addView(new android.widget.Space(this),new LinearLayout.LayoutParams(0,1,1f));
+        controls.addView(dockFav);
+        controls.addView(dockExpand);
     }
 
     private ImageView makeDockIconBtn(int wDp, int hDp, int padDp) {
@@ -610,6 +1041,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         fullModeLbl = new TextView(this);
         fullModeLbl.setText("Sürüş rejimi");
         fullModeLbl.setTextSize(16f);
+        fullModeLbl.setMaxLines(2);
         fullModeLbl.setTypeface(Typeface.DEFAULT_BOLD);
         fullModeLbl.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         fTop.addView(fullModeLbl);
@@ -630,6 +1062,8 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         fullCloseBtn.setLayoutParams(clp);
         UiUtil.attachPressScale(fullCloseBtn, 0.90f);
         fullCloseBtn.setOnClickListener(v -> setFullPlayerVisible(false));
+        playerMic = microphone();
+        fTop.addView(playerMic);
         fTop.addView(fullCloseBtn);
 
         fullPowerBtn = new ImageView(this);
@@ -642,16 +1076,18 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         fullPowerBtn.setOnClickListener(v -> exitApplicationCompletely());
         fTop.addView(fullPowerBtn);
         fullOverlay.addView(fTop);
+        fullOverlay.addView(new android.widget.Space(this), new LinearLayout.LayoutParams(1, 0, 1f));
 
-        // Large rounded official Station Logo Artwork
+        // Large rounded official Station Logo Artwork (Sculptural Driving Mode frame)
         fullArtWrap = new FrameLayout(this);
-        LinearLayout.LayoutParams fap = new LinearLayout.LayoutParams(UiUtil.dp(this, 220), UiUtil.dp(this, 220));
-        fap.topMargin = UiUtil.dp(this, 30);
+        LinearLayout.LayoutParams fap = new LinearLayout.LayoutParams(UiUtil.dp(this, 232), UiUtil.dp(this, 232));
+        fap.topMargin = UiUtil.dp(this, 28);
         fullArtWrap.setLayoutParams(fap);
-        UiUtil.clipRounded(fullArtWrap, 34f);
+        UiUtil.clipRounded(fullArtWrap, 46f);
 
         fullArtImg = new ImageView(this);
         fullArtImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        fullArtWrap.setElevation(UiUtil.dp(this, 10));
         fullArtWrap.addView(fullArtImg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -662,6 +1098,11 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         fullArtMono.setTypeface(Typeface.DEFAULT_BOLD);
         fullArtMono.setVisibility(View.GONE);
         fullArtWrap.addView(fullArtMono, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        View fullArtRim = new View(this);
+        fullArtRim.setBackground(UiUtil.roundedBg(this, 0x00000000, 46f, 0x48FFFFFF, 1.5f));
+        fullArtWrap.addView(fullArtRim, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         fullOverlay.addView(fullArtWrap);
 
@@ -677,6 +1118,8 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
 
         fullTitle = new TextView(this);
         fullTitle.setTextSize(28f);
+        fullTitle.setSingleLine(true);
+        fullTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         fullTitle.setTypeface(Typeface.DEFAULT_BOLD);
         fullTitle.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams ftp = new LinearLayout.LayoutParams(
@@ -729,55 +1172,6 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         ctrlRow.addView(fullNext);
         fullOverlay.addView(ctrlRow);
 
-        // Volume row with crisp vector speaker icons
-        LinearLayout volRow = new LinearLayout(this);
-        volRow.setOrientation(LinearLayout.HORIZONTAL);
-        volRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams vrp = new LinearLayout.LayoutParams(UiUtil.dp(this, 480), ViewGroup.LayoutParams.WRAP_CONTENT);
-        vrp.topMargin = UiUtil.dp(this, 28);
-        volRow.setLayoutParams(vrp);
-
-        fullVolLow = new ImageView(this);
-        int vp = UiUtil.dp(this, 6);
-        fullVolLow.setPadding(vp, vp, vp, vp);
-        fullVolLow.setLayoutParams(new LinearLayout.LayoutParams(UiUtil.dp(this, 36), UiUtil.dp(this, 36)));
-        UiUtil.attachPressScale(fullVolLow, 0.88f);
-        fullVolLow.setOnClickListener(v -> {
-            if (service != null) {
-                boolean muted = service.toggleMute();
-                updateMuteUi();
-                Toast.makeText(this, muted ? "Səs söndürüldü" : "Səs aktivləşdirildi", Toast.LENGTH_SHORT).show();
-            }
-        });
-        volRow.addView(fullVolLow);
-
-        fullVolSeek = new SeekBar(this);
-        tintSeekBar(fullVolSeek, palette.accent);
-        AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
-        int maxVol = am != null ? am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) : 15;
-        int curVol = am != null ? am.getStreamVolume(AudioManager.STREAM_MUSIC) : 10;
-        fullVolSeek.setMax(maxVol);
-        fullVolSeek.setProgress(curVol);
-        LinearLayout.LayoutParams vsp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        vsp.setMarginStart(UiUtil.dp(this, 10));
-        vsp.setMarginEnd(UiUtil.dp(this, 10));
-        fullVolSeek.setLayoutParams(vsp);
-        fullVolSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                if (fromUser && am != null) {
-                    am.setStreamVolume(AudioManager.STREAM_MUSIC, progress, 0);
-                }
-            }
-            @Override public void onStartTrackingTouch(SeekBar sb) {}
-            @Override public void onStopTrackingTouch(SeekBar sb) {}
-        });
-        volRow.addView(fullVolSeek);
-
-        fullVolHigh = new ImageView(this);
-        fullVolHigh.setLayoutParams(new LinearLayout.LayoutParams(UiUtil.dp(this, 24), UiUtil.dp(this, 24)));
-        volRow.addView(fullVolHigh);
-        fullOverlay.addView(volRow);
-
         // 4 Symmetrical bottom action pills with crisp vector icons
         LinearLayout actRow = new LinearLayout(this);
         actRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -804,15 +1198,17 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         fullTimerText = (TextView) fullTimerPill.getChildAt(1);
 
         fullFavPill.setOnClickListener(v -> {
-            if (service != null && service.getCurrentStation() != null) {
-                repo.toggleFavorite(service.getCurrentStation().id);
+            RadioStation selected = currentPreview();
+            if (selected != null) {
+                repo.toggleFavorite(selected.id);
                 refreshList();
                 updateDockFavorite();
             }
         });
         fullGroupPill.setOnClickListener(v -> {
-            if (service != null && service.getCurrentStation() != null) {
-                showAssignGroupsDialog(service.getCurrentStation());
+            RadioStation selected = currentPreview();
+            if (selected != null) {
+                showAssignGroupsDialog(selected);
             }
         });
         fullEqPill.setOnClickListener(v -> showEqDialog());
@@ -822,6 +1218,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         actRow.addView(fullGroupPill);
         actRow.addView(fullEqPill);
         actRow.addView(fullTimerPill);
+        fullOverlay.addView(new android.widget.Space(this), new LinearLayout.LayoutParams(1, 0, 1f));
         fullOverlay.addView(actRow);
     }
 
@@ -829,7 +1226,8 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         LinearLayout pill = new LinearLayout(this);
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER);
-        pill.setPadding(UiUtil.dp(this, 16), UiUtil.dp(this, 12), UiUtil.dp(this, 18), UiUtil.dp(this, 12));
+        pill.setMinimumHeight(UiUtil.dp(this, 52));
+        pill.setPadding(8, 8, 8, 8);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lp.setMargins(UiUtil.dp(this, 6), 0, UiUtil.dp(this, 6), 0);
         pill.setLayoutParams(lp);
@@ -895,15 +1293,14 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
             return;
         }
         fullPlayerVisible = show;
+        if (!show) mainContainer.setVisibility(View.VISIBLE);
         fullOverlay.animate().cancel();
         if (show) {
-            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
-            if (am != null) fullVolSeek.setProgress(am.getStreamVolume(AudioManager.STREAM_MUSIC));
             if (service != null) {
                 onStateChanged(service.getCurrentStation(), service.getCurrentState(),
                         service.getLiveTrack(), service.getStatusText());
             }
-            updateMuteUi();
+            mainContainer.setVisibility(View.INVISIBLE);
             fullOverlay.setVisibility(View.VISIBLE);
             fullOverlay.setAlpha(0f);
             fullOverlay.setTranslationY(UiUtil.dp(this, 48));
@@ -932,6 +1329,10 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
     }
 
     private void selectTab(int tab) {
+        if (!searchQuery.isEmpty()) searchInput.setText("");
+        searchInput.clearFocus();
+        android.view.inputmethod.InputMethodManager ime = getSystemService(android.view.inputmethod.InputMethodManager.class);
+        if (ime != null) ime.hideSoftInputFromWindow(searchInput.getWindowToken(),0);
         activeTab = tab;
         activeCategory = "Hamısı";
         if (tab == TAB_GROUPS) {
@@ -963,11 +1364,14 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
 
         int fg = selected ? 0xFFFFFFFF : (outlineAccent ? palette.accent : palette.textSecondary);
         if (outlineAccent) {
-            chip.setBackground(UiUtil.rippleRounded(this, palette.bgSurface, palette.accentGlow, 20f, palette.accent, 1.1f));
+            chip.setBackground(UiUtil.rippleRounded(this, palette.bgSurface, palette.accentGlow, 22f, palette.accent, 1.2f));
+        } else if (selected) {
+            int chipStart = accent != 0 ? RadioBackdrop.tone(accent, 0.78f, 0.58f) : palette.accent;
+            int chipEnd = accent != 0 ? RadioBackdrop.tone(accent, 0.80f, 0.42f) : palette.accentDeep;
+            chip.setBackground(UiUtil.rippleGradientPill(this, chipStart, chipEnd, 0x44FFFFFF, 22f));
         } else {
             chip.setBackground(UiUtil.rippleRounded(this,
-                    selected ? palette.bgChipSelected : palette.bgChip,
-                    palette.accentGlow, 20f, selected ? 0 : palette.borderSubtle, selected ? 0f : 0.8f));
+                    palette.bgChip, palette.accentGlow, 22f, palette.borderSubtle, 0.95f));
         }
 
         if (iconRes != 0) {
@@ -1065,22 +1469,26 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         }
 
         List<RadioStation> filtered = new ArrayList<>();
-        String q = searchQuery.toLowerCase(Locale.ROOT);
+        RadioSearch lookup = searchQuery.isEmpty() ? null : new RadioSearch(searchQuery);
         for (RadioStation s : source) {
             if (searchQuery.isEmpty() && (activeTab == TAB_AZ || activeTab == TAB_TR) && !"Hamısı".equals(activeCategory)) {
                 if (!activeCategory.equals(s.category)) continue;
             }
-            if (!q.isEmpty()) {
-                String hay = (s.name + " " + s.freq + " " + s.category + " " + s.country).toLowerCase(Locale.ROOT);
-                if (!hay.contains(q)) continue;
-            }
+            if (lookup != null && !lookup.matches(s)) continue;
             filtered.add(s);
         }
 
-        adapter.setItems(filtered);
+        boolean searching = lookup != null;
+        adapter.setItems(filtered,searching);
+        playerDock.setVisibility(searching ? View.GONE : View.VISIBLE);
+        chipScroll.setVisibility(searching ? View.GONE : View.VISIBLE);
+        resultCount.setVisibility(searching ? View.VISIBLE : View.GONE);
+        resultCount.setTextColor(palette.textSecondary);
+        if (searching) resultCount.setText("Bütün stansiyalar   ·   " + filtered.size() + " nəticə");
         if (filtered.isEmpty()) {
             emptyView.setVisibility(View.VISIBLE);
-            if (activeTab == TAB_FAV) {
+            if (!searchQuery.isEmpty()) emptyView.setText("Axtarışa uyğun radio tapılmadı.");
+            else if (activeTab == TAB_FAV) {
                 emptyView.setText(showRecentsInFavTab
                         ? "Hələ dinlənilmiş stansiya yoxdur."
                         : "Hələ sevimli stansiya yoxdur.");
@@ -1092,10 +1500,6 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         } else {
             emptyView.setVisibility(View.GONE);
         }
-    }
-
-    private List<RadioStation> getQueueForStation(RadioStation s) {
-        return "TR".equals(s.country) ? repo.getTrStations() : repo.getAzStations();
     }
 
     private void cycleTheme() {
@@ -1118,7 +1522,10 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         if (repo.isKeepScreenOn()) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-        rootFrame.setBackgroundColor(palette.bgRoot);
+        rootFrame.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{palette.isLight ? 0xffe5f2ff : UiUtil.blend(palette.bgRoot, 0xff183e60, .44f),
+                        palette.bgRoot, palette.bgRoot}));
         brandTitle.setTextColor(palette.textPrimary);
 
         // Header vector buttons
@@ -1129,8 +1536,8 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         styleHeaderIcon(btnTheme, themeIconRes, false);
         styleHeaderIcon(btnAdd, R.drawable.ic_add, false);
         styleHeaderIcon(btnSettings, R.drawable.ic_settings, false);
-        btnPower.setBackground(UiUtil.rippleGradientPill(this, 0xFFEF4444, 0xFFB91C1C, 0x55FFFFFF, 14f));
-        UiUtil.setTintedIcon(btnPower, R.drawable.ic_power, 0xFFFFFFFF);
+        btnPower.setBackground(UiUtil.rippleRounded(this, 0x22FE5265, 0x44FE5265, 21f, 0x44FE5265, 1f));
+        UiUtil.setTintedIcon(btnPower, R.drawable.ic_power, palette.isLight ? 0xFFB91C1C : 0xFFFF8090);
 
         // Search pill
         searchWrap.setBackground(UiUtil.roundedBg(this, palette.bgSurface, 23f, palette.borderSubtle, 1f));
@@ -1141,8 +1548,8 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         searchInput.setHintTextColor(palette.textMuted);
 
         // Segmented tabs & chips
-        tabBar.setBackground(UiUtil.roundedBg(this, palette.bgSurface, 16f, palette.borderSubtle, 0.9f));
-        tabBar.setElevation(palette.isLight ? UiUtil.dp(this, 2f) : 0f);
+        tabBar.setBackground(UiUtil.roundedBg(this, palette.bgSurface, 20f, palette.borderSubtle, 1.1f));
+        tabBar.setElevation(palette.isLight ? UiUtil.dp(this, 3f) : 0f);
         updateTabStyles();
         rebuildChips();
 
@@ -1150,25 +1557,23 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         adapter.setPalette(palette);
 
         // Player Dock styling
-        RadioStation cur = service != null ? service.getCurrentStation() : repo.getLastStation();
-        int curAccent = cur != null ? cur.accentColor() : palette.accent;
-        playerDock.setBackground(UiUtil.dockAmbientBg(this, palette.bgPlayerDock, curAccent, palette.borderSubtle, palette.isLight));
+        themedAsset = null;
         playerDock.setElevation(palette.isLight ? UiUtil.dp(this, 6f) : 0f);
-        dockTitle.setTextColor(palette.textPrimary);
-        dockSub.setTextColor(palette.textSecondary);
-        dockSpectrum.setBarColor(palette.accent);
+        dockTitle.setTextColor(Color.WHITE);
+        dockSub.setTextColor(0xFFCEE5FA);
+        dockSpectrum.setBarColor(0xFF68E6FF);
 
         for (ImageView b : new ImageView[]{dockFav, dockPrev, dockNext, dockExpand}) {
-            b.setBackground(UiUtil.rippleRounded(this, palette.bgCard, palette.accentGlow, 22f, palette.borderSubtle, 0.8f));
+            b.setBackground(UiUtil.rippleRounded(this, 0x45101E35, 0x44FFFFFF, 22f, 0x33FFFFFF, 0.8f));
         }
-        UiUtil.setTintedIcon(dockPrev, R.drawable.ic_prev, palette.textPrimary);
-        UiUtil.setTintedIcon(dockNext, R.drawable.ic_next, palette.textPrimary);
-        UiUtil.setTintedIcon(dockExpand, R.drawable.ic_expand, palette.textSecondary);
-        dockPlay.setBackground(UiUtil.rippleGradientPill(this, palette.accent, palette.accentDeep, 0x55FFFFFF, 28f));
+        UiUtil.setTintedIcon(dockPrev, R.drawable.ic_prev, Color.WHITE);
+        UiUtil.setTintedIcon(dockNext, R.drawable.ic_next, Color.WHITE);
+        UiUtil.setTintedIcon(dockExpand, R.drawable.ic_expand, Color.WHITE);
+        dockPlay.setBackground(UiUtil.rippleGradientPill(this, 0xFFFFFFFF, 0xFFCBF4FF, 0x6651B9FF, 32f));
 
         // Full Driving Mode palette
-        fullOverlay.setBackground(UiUtil.drivingAmbientBg(palette.bgRoot, curAccent, palette.isLight));
-        fullArtWrap.setElevation(palette.isLight ? UiUtil.dp(this, 8f) : 0f);
+
+        fullArtWrap.setElevation(UiUtil.dp(this, 10f));
         fullModeLbl.setTextColor(palette.textSecondary);
         fullTitle.setTextColor(palette.textPrimary);
         fullTrack.setTextColor(palette.textSecondary);
@@ -1184,9 +1589,6 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         UiUtil.setTintedIcon(fullNext, R.drawable.ic_next, palette.textPrimary);
         fullPlay.setBackground(UiUtil.rippleGradientPill(this, palette.accent, palette.accentDeep, 0x55FFFFFF, 52f));
 
-        updateMuteUi();
-        tintSeekBar(fullVolSeek, palette.accent);
-        UiUtil.setTintedIcon(fullVolHigh, R.drawable.ic_volume_high, palette.textSecondary);
 
         for (LinearLayout p : new LinearLayout[]{fullFavPill, fullGroupPill, fullEqPill, fullTimerPill}) {
             p.setBackground(UiUtil.rippleRounded(this, palette.bgCard, palette.accentGlow, 18f, palette.borderSubtle, 0.9f));
@@ -1195,7 +1597,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         UiUtil.setTintedIcon(fullEqIcon, R.drawable.ic_equalizer, palette.textPrimary);
         UiUtil.setTintedIcon(fullTimerIcon, R.drawable.ic_timer, palette.textPrimary);
         fullGroupText.setTextColor(palette.textPrimary);
-        fullEqText.setTextColor(palette.textPrimary);
+        updateEqIndicator();
         fullTimerText.setTextColor(palette.textPrimary);
 
         refreshList();
@@ -1210,20 +1612,21 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
 
     private void styleHeaderIcon(ImageView iv, int iconRes, boolean active) {
         if (active) {
-            iv.setBackground(UiUtil.rippleRounded(this, palette.accent, 0x44FFFFFF, 14f, 0, 0));
+            int activeBg = accent != 0 ? RadioBackdrop.tone(accent, 0.76f, 0.56f) : palette.accent;
+            iv.setBackground(UiUtil.rippleRounded(this, activeBg, 0x44FFFFFF, 21f, 0x44FFFFFF, 1f));
             UiUtil.setTintedIcon(iv, iconRes, 0xFFFFFFFF);
         } else {
-            iv.setBackground(UiUtil.rippleRounded(this, palette.bgCard, palette.accentGlow, 14f, palette.borderSubtle, 0.9f));
+            iv.setBackground(UiUtil.rippleRounded(this, palette.bgCard, palette.accentGlow, 21f, palette.borderSubtle, 1f));
             UiUtil.setTintedIcon(iv, iconRes, palette.textPrimary);
         }
     }
 
     private void updateTabStyles() {
         for (int i = 0; i < 4; i++) {
-            boolean sel = (i == activeTab);
+            boolean sel = searchQuery.isEmpty() && (i == activeTab);
             tabLabels[i].setTextColor(sel ? 0xFFFFFFFF : palette.textSecondary);
             tabItems[i].setBackground(sel
-                    ? UiUtil.gradientPill(this, palette.accent, UiUtil.darken(palette.accent, 0.80f), 12f)
+                    ? UiUtil.gradientPill(this, RadioBackdrop.tone(accent,.8f,.54f),RadioBackdrop.tone(accent,.78f,.39f),14f)
                     : null);
             if (i == TAB_AZ) {
                 tabIcons[i].setImageDrawable(ContextCompat.getDrawable(this, R.drawable.ic_flag_az));
@@ -1237,39 +1640,63 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         }
     }
 
-    private void updateMuteUi() {
-        if (fullVolLow == null) return;
-        boolean muted = service != null && service.isMuted();
-        UiUtil.setTintedIcon(fullVolLow,
-                muted ? R.drawable.ic_volume_mute : R.drawable.ic_volume_low,
-                muted ? 0xFFEF4444 : palette.textSecondary);
+    private RadioStation currentPreview() {
+        RadioStation selected = service == null ? null : service.getCurrentStation();
+        return selected != null ? selected : repo.getLastStation();
     }
 
     private void updateDockFavorite() {
-        RadioStation s = service != null ? service.getCurrentStation() : repo.getLastStation();
+        RadioStation s = currentPreview();
         boolean fav = s != null && repo.isFavorite(s.id);
         UiUtil.setTintedIcon(dockFav, fav ? R.drawable.ic_star_filled : R.drawable.ic_star_outline,
-                fav ? palette.favGold : palette.textSecondary);
+                fav ? 0xFFFFCF61 : bright);
         UiUtil.setTintedIcon(fullFavIcon, fav ? R.drawable.ic_star_filled : R.drawable.ic_star_outline,
                 fav ? palette.favGold : palette.textPrimary);
         fullFavText.setTextColor(fav ? palette.favGold : palette.textPrimary);
     }
 
+    private void stylePlayButtons(boolean running) {
+        int icon = running ? R.drawable.ic_pause : R.drawable.ic_play;
+        UiUtil.setTintedIcon(fullPlay,icon,ink);
+        UiUtil.setTintedIcon(dockPlay,icon,ink);
+        String description = running ? "Fasilə ver" : "Oxut";
+        dockPlay.setContentDescription(description);
+        fullPlay.setContentDescription(description);
+    }
+
+    private void showArtwork(Bitmap image) {
+        dockLogoImg.setImageBitmap(image);
+        fullArtImg.setImageBitmap(image);
+        dockLogoImg.setVisibility(View.VISIBLE);
+        fullArtImg.setVisibility(View.VISIBLE);
+        dockMono.setVisibility(View.GONE);
+        fullArtMono.setVisibility(View.GONE);
+        dockLogoWrap.setBackgroundColor(0xFF101622);
+        fullArtWrap.setBackgroundColor(0xFF101622);
+    }
+
     private void bindStationPreview(RadioStation shown, boolean active, String subText) {
         if (shown == null) return;
         int accent = shown.accentColor();
-        Bitmap bmp = StationLogoLoader.load(this, shown.logoAsset);
+        boolean changed = !java.util.Objects.equals(shown.logoAsset, previewAsset);
+        previewAsset = shown.logoAsset;
+        Bitmap bmp = StationLogoLoader.getCached(previewAsset);
+        stationStyle(shown,bmp);
+        if (changed && bmp == null) {
+            StationLogoLoader.loadAsync(this, previewAsset, (path, image) -> {
+                if (image != null && !isDestroyed() && !isFinishing() && path.equals(previewAsset)) {
+                    stationStyle(shown,image);
+                    showArtwork(image);
+                    boolean running = service != null && (service.getCurrentState() == RadioPlaybackService.STATE_PLAYING
+                            || service.getCurrentState() == RadioPlaybackService.STATE_BUFFERING
+                            || service.getCurrentState() == RadioPlaybackService.STATE_RECONNECTING);
+                    stylePlayButtons(running);
+                }
+            });
+        }
 
         if (bmp != null) {
-            dockLogoImg.setImageBitmap(bmp);
-            dockLogoImg.setVisibility(View.VISIBLE);
-            dockMono.setVisibility(View.GONE);
-            dockLogoWrap.setBackground(null);
-
-            fullArtImg.setImageBitmap(bmp);
-            fullArtImg.setVisibility(View.VISIBLE);
-            fullArtMono.setVisibility(View.GONE);
-            fullArtWrap.setBackground(null);
+            showArtwork(bmp);
         } else {
             dockLogoImg.setVisibility(View.GONE);
             dockMono.setVisibility(View.VISIBLE);
@@ -1282,25 +1709,20 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
             fullArtWrap.setBackground(UiUtil.gradientTile(this, accent, 34f));
         }
 
-        playerDock.setBackground(UiUtil.dockAmbientBg(this, palette.bgPlayerDock, accent, palette.borderSubtle, palette.isLight));
+        dockStatus.setText(active ? "●  CANLI YAYIM" : "CHANGAN RADIO");
+        dockStatus.setTextColor(bright);
         dockTitle.setText(shown.name);
-        dockSub.setText(subText);
-        dockSpectrum.setBarColor(palette.accent);
+        dockSub.setText(active && service != null && service.getLiveTrack().isEmpty()
+                ? shown.freq + "   ·   " + shown.category : subText);
         dockSpectrum.setAnimating(active);
-        UiUtil.setTintedIcon(dockPlay, active ? R.drawable.ic_pause : R.drawable.ic_play, 0xFFFFFFFF);
-        dockPlay.setBackground(UiUtil.rippleGradientPill(this, palette.accent, palette.accentDeep, 0x55FFFFFF, 28f));
-
-        fullOverlay.setBackground(UiUtil.drivingAmbientBg(palette.bgRoot, accent, palette.isLight));
+        stylePlayButtons(active);
         fullFreqPill.setText(shown.freq + " · " + shown.category);
-        fullFreqPill.setTextColor(0xFFFFFFFF);
-        fullFreqPill.setBackground(UiUtil.gradientPill(this, palette.accent, palette.accentDeep, 14f));
         fullTitle.setText(shown.name);
-        fullTrack.setText(subText);
-        fullSpectrum.setBarColor(palette.accent);
+        String quality = "TR".equals(shown.country) ? "Türkiyə" : "Azərbaycan";
+        if (!shown.isCustom && shown.format != null && !shown.format.isEmpty()) quality += "   ·   " + shown.format;
+        if (shown.bitrate != null && shown.bitrate.matches("[0-9]+")) quality += "   ·   " + shown.bitrate + " kb/s";
+        fullTrack.setText(active && service != null && !service.getLiveTrack().isEmpty() ? service.getLiveTrack() : quality);
         fullSpectrum.setAnimating(active);
-        UiUtil.setTintedIcon(fullPlay, active ? R.drawable.ic_pause : R.drawable.ic_play, 0xFFFFFFFF);
-        fullPlay.setBackground(UiUtil.rippleGradientPill(this, palette.accent, palette.accentDeep, 0x55FFFFFF, 52f));
-        updateMuteUi();
     }
 
     @Override
@@ -1311,10 +1733,25 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
 
             RadioStation shown = station != null ? station : repo.getLastStation();
             if (shown != null) {
-                String sub = (liveTrack != null && !liveTrack.isEmpty())
+                String sub = (active && liveTrack != null && !liveTrack.isEmpty())
                         ? liveTrack
                         : (shown.freq + " · " + statusText);
                 bindStationPreview(shown, active, sub);
+                if (state == RadioPlaybackService.STATE_BUFFERING) {
+                    dockStatus.setText("◌  QOŞULUR...");
+                    stylePlayButtons(true);
+                } else if (state == RadioPlaybackService.STATE_RECONNECTING) {
+                    dockStatus.setText("↻  BƏRPA OLUNUR...");
+                    stylePlayButtons(true);
+                } else if (state == RadioPlaybackService.STATE_PAUSED) {
+                    dockStatus.setText("❚❚  DAYANDIRILDI");
+                } else if (state == RadioPlaybackService.STATE_ERROR) {
+                    dockStatus.setText("✕  YAYIM DAYANDI");
+                    dockSub.setText(statusText);
+                    fullTrack.setText("Başqa stansiya seçin və ya yenidən cəhd edin");
+                }
+                fullModeLbl.setText(active ? "●  Canlı yayım" : statusText);
+                fullModeLbl.setTextColor(active && !palette.isLight ? bright : palette.textSecondary);
             }
             updateDockFavorite();
         });
@@ -1347,6 +1784,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
 
     private void tintSeekBar(SeekBar sb, int color) {
         if (sb == null) return;
+        sb.setMinimumHeight(UiUtil.dp(this, 40));
         ColorStateList csl = ColorStateList.valueOf(color);
         sb.setProgressTintList(csl);
         sb.setThumbTintList(csl);
@@ -1355,8 +1793,12 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
 
     private void styleSwitch(Switch sw) {
         sw.setTextColor(palette.textPrimary);
-        sw.setThumbTintList(ColorStateList.valueOf(palette.accent));
-        sw.setTrackTintList(ColorStateList.valueOf(UiUtil.withAlpha(palette.accent, 110)));
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        sw.setSwitchMinWidth(UiUtil.dp(this, 44));
+        sw.setSwitchPadding(UiUtil.dp(this, 12));
+        sw.setThumbTintList(new ColorStateList(states, new int[]{palette.accent, palette.textSecondary}));
+        sw.setTrackTintList(new ColorStateList(states,
+                new int[]{UiUtil.withAlpha(palette.accent, 125), palette.borderSubtle}));
     }
 
     private EditText makeStyledInput(String hint) {
@@ -1410,7 +1852,12 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
     private AlertDialog showLuxuryModal(String title, String subtitle, View body,
                                         String primaryText, Runnable onPrimary,
                                         String secondaryText, Runnable onSecondary) {
-        LinearLayout card = new LinearLayout(this);
+        LinearLayout card = new LinearLayout(this) {
+            @Override protected void onMeasure(int width, int height) {
+                int limit = Math.max(1, rootFrame.getHeight() - UiUtil.dp(MainActivity.this, 44));
+                super.onMeasure(width, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST));
+            }
+        };
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(UiUtil.roundedBg(this, palette.bgSurface, 24f, palette.borderSubtle, 1.3f));
         card.setPadding(UiUtil.dp(this, 22), UiUtil.dp(this, 20), UiUtil.dp(this, 22), UiUtil.dp(this, 18));
@@ -1420,7 +1867,13 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         tView.setTextSize(20f);
         tView.setTypeface(Typeface.DEFAULT_BOLD);
         tView.setTextColor(palette.textPrimary);
-        card.addView(tView);
+        LinearLayout modalHeader = new LinearLayout(this);
+        modalHeader.setGravity(Gravity.CENTER_VERTICAL);
+        modalHeader.addView(tView,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1f));
+        ImageView modalMic = microphone();
+        styleMic(modalMic);
+        modalHeader.addView(modalMic);
+        card.addView(modalHeader);
 
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView sView = new TextView(this);
@@ -1439,8 +1892,15 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         dlp.bottomMargin = UiUtil.dp(this, 14);
         card.addView(div, dlp);
 
-        card.addView(body, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        ScrollView content;
+        if (body instanceof ScrollView) content = (ScrollView) body;
+        else {
+            content = new ScrollView(this);
+            content.addView(body);
+        }
+        content.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        card.addView(content, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         AlertDialog dlg = new AlertDialog.Builder(this).setView(card).create();
 
@@ -1492,11 +1952,15 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
             card.addView(btnRow);
         }
 
+        activeDialog = dlg;
+        dlg.setOnDismissListener(ignored -> { if (activeDialog == dlg) activeDialog = null; });
         dlg.show();
         Window w = dlg.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.setLayout(UiUtil.dp(this, 560), ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setLayout(Math.min(UiUtil.dp(this, 608), rootFrame.getWidth() - UiUtil.dp(this, 40)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setDimAmount(0.68f);
         }
         return dlg;
     }
@@ -1616,6 +2080,12 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
                 "Ləğv et", null);
     }
 
+    private void updateEqIndicator() {
+        int color = repo.isEqEnabled() && !palette.isLight ? bright : palette.textPrimary;
+        fullEqText.setTextColor(color);
+        UiUtil.setTintedIcon(fullEqIcon, R.drawable.ic_equalizer, color);
+    }
+
     private void showEqDialog() {
         ScrollView sv = new ScrollView(this);
         LinearLayout box = new LinearLayout(this);
@@ -1629,7 +2099,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         swWrap.setPadding(UiUtil.dp(this, 14), UiUtil.dp(this, 10), UiUtil.dp(this, 14), UiUtil.dp(this, 10));
 
         Switch sw = new Switch(this);
-        sw.setText("Ekvalayzer və səs gücləndirmə aktiv");
+        sw.setText("Səs effektləri");
         sw.setTextSize(15f);
         sw.setTypeface(Typeface.DEFAULT_BOLD);
         styleSwitch(sw);
@@ -1637,6 +2107,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         sw.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         sw.setOnCheckedChangeListener((btn, checked) -> {
             repo.setEqEnabled(checked);
+            updateEqIndicator();
             if (service != null) service.applyEqFromPrefs();
             styleHeaderIcon(btnEq, R.drawable.ic_equalizer, checked);
         });
@@ -1663,7 +2134,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         final boolean[] programmatic = {false};
 
         TextView bandTitle = new TextView(this);
-        bandTitle.setText("5 zolaqlı tezlik tənzimləməsi");
+        bandTitle.setText("Tezliklər");
         bandTitle.setTextSize(13.5f);
         bandTitle.setTypeface(Typeface.DEFAULT_BOLD);
         bandTitle.setTextColor(palette.textSecondary);
@@ -1689,7 +2160,8 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
             sb.setMax(2400);
             sb.setProgress(Math.max(0, Math.min(2400, currentBands[i] + 1200)));
             tintSeekBar(sb, palette.accent);
-            sb.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            sb.setLayoutParams(new LinearLayout.LayoutParams(0, UiUtil.dp(this, 40), 1f));
+            sb.setContentDescription(RadioPlaybackService.EQ_BAND_LABELS[i]);
             row.addView(sb);
 
             TextView vLbl = new TextView(this);
@@ -1698,7 +2170,8 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
             vLbl.setTypeface(Typeface.DEFAULT_BOLD);
             vLbl.setTextColor(palette.freqPillText);
             vLbl.setGravity(Gravity.END);
-            vLbl.setLayoutParams(new LinearLayout.LayoutParams(UiUtil.dp(this, 62), ViewGroup.LayoutParams.WRAP_CONTENT));
+            vLbl.setLayoutParams(new LinearLayout.LayoutParams(UiUtil.dp(this, 84), ViewGroup.LayoutParams.WRAP_CONTENT));
+            vLbl.setSingleLine(true);
             row.addView(vLbl);
 
             sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -1715,7 +2188,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
                         }
                         repo.setEqPreset(RadioPlaybackService.PRESET_CUSTOM);
                         if (!sw.isChecked()) sw.setChecked(true);
-                        if (service != null) service.applyEqFromPrefs();
+                        if (service != null) service.queueEqUpdate();
                     }
                 }
                 @Override public void onStartTrackingTouch(SeekBar s) {}
@@ -1731,6 +2204,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
                 if (programmatic[0]) return;
+                if (pos != repo.getEqPreset() && !sw.isChecked()) sw.setChecked(true);
                 repo.setEqPreset(pos);
                 short[] gains = (pos == RadioPlaybackService.PRESET_CUSTOM)
                         ? repo.getCustomEqBands()
@@ -1748,7 +2222,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         });
 
         TextView bLbl = new TextView(this);
-        bLbl.setText("Bass gücü: " + (repo.getBassStrength() / 10) + "%");
+        bLbl.setText("Bas gücü: " + (repo.getBassStrength() / 10) + "%");
         bLbl.setTextSize(14f);
         bLbl.setTypeface(Typeface.DEFAULT_BOLD);
         bLbl.setTextColor(palette.textPrimary);
@@ -1761,19 +2235,21 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         tintSeekBar(bassSeek, palette.liveGreen);
         bassSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
-                bLbl.setText("Bass gücü: " + (p / 10) + "%");
+                bLbl.setText("Bas gücü: " + (p / 10) + "%");
                 if (fromUser) {
+                    if (!sw.isChecked()) sw.setChecked(true);
                     repo.setBassStrength(p);
-                    if (service != null) service.applyEqFromPrefs();
+                    if (service != null) service.queueEqUpdate();
                 }
             }
             @Override public void onStartTrackingTouch(SeekBar s) {}
             @Override public void onStopTrackingTouch(SeekBar s) {}
         });
-        box.addView(bassSeek);
+        bassSeek.setContentDescription("Bas gücü");
+        box.addView(bassSeek, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiUtil.dp(this, 44)));
 
         TextView lLbl = new TextView(this);
-        lLbl.setText("Səs aydınlığı: " + Math.round(repo.getLoudnessGain() / 6f) + "%");
+        lLbl.setText("Səs gücləndirmə: " + Math.round(repo.getLoudnessGain() / 6f) + "%");
         lLbl.setTextSize(14f);
         lLbl.setTypeface(Typeface.DEFAULT_BOLD);
         lLbl.setTextColor(palette.textPrimary);
@@ -1786,28 +2262,31 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         tintSeekBar(loudSeek, palette.liveGreen);
         loudSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
-                lLbl.setText("Səs aydınlığı: " + Math.round(p / 6f) + "%");
+                lLbl.setText("Səs gücləndirmə: " + Math.round(p / 6f) + "%");
                 if (fromUser) {
+                    if (!sw.isChecked()) sw.setChecked(true);
                     repo.setLoudnessGain(p);
-                    if (service != null) service.applyEqFromPrefs();
+                    if (service != null) service.queueEqUpdate();
                 }
             }
             @Override public void onStartTrackingTouch(SeekBar s) {}
             @Override public void onStopTrackingTouch(SeekBar s) {}
         });
-        box.addView(loudSeek);
+        loudSeek.setContentDescription("Səs gücləndirmə");
+        box.addView(loudSeek, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiUtil.dp(this, 44)));
 
-        showLuxuryModal("Avtomobil ekvalayzeri", "Real vaxt 5 zolaqlı DSP səs tənzimləməsi", sv,
+        showLuxuryModal("Avtomobil ekvalayzeri", "", sv,
                 "Hazır", () -> {
-                    if (service != null) service.applyEqFromPrefs();
+                    if (service != null) service.queueEqUpdate();
                     styleHeaderIcon(btnEq, R.drawable.ic_equalizer, repo.isEqEnabled());
                 },
                 "Sıfırla", () -> {
                     repo.setEqEnabled(true);
+                    updateEqIndicator();
                     repo.setEqPreset(1);
                     repo.setBassStrength(250);
                     repo.setLoudnessGain(180);
-                    if (service != null) service.applyEqFromPrefs();
+                    if (service != null) service.queueEqUpdate();
                     styleHeaderIcon(btnEq, R.drawable.ic_equalizer, true);
                     Toast.makeText(this, "Avto dinamik səs rejimi bərpa edildi", Toast.LENGTH_SHORT).show();
                 });
@@ -1853,13 +2332,14 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         box.addView(etUrl);
 
         Spinner spCountry = makeThemedSpinner(new String[]{"Azərbaycan", "Türkiyə"}, 0);
+        spCountry.setId(R.id.voice_country);
         box.addView(spCountry);
 
         showLuxuryModal("Öz stansiyanı əlavə et", "Canlı MP3, AAC və ya HLS ünvanı daxil edin", box,
                 "Əlavə et", () -> {
                     String name = etName.getText().toString().trim();
                     String url = etUrl.getText().toString().trim();
-                    if (name.isEmpty() || !url.startsWith("http")) {
+                    if (name.isEmpty() || !(url.startsWith("https://") || url.startsWith("http://")) || android.net.Uri.parse(url).getHost() == null) {
                         Toast.makeText(this, "Ad və düzgün ünvan daxil edin", Toast.LENGTH_SHORT).show();
                         return;
                     }
@@ -1903,7 +2383,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         box.addView(swKeep);
 
         TextView otaBtn = new TextView(this);
-        otaBtn.setText("Radio siyahısını internetdən yenilə (OTA)");
+        otaBtn.setText("Stansiyaları yenilə");
         otaBtn.setTextSize(14f);
         otaBtn.setTypeface(Typeface.DEFAULT_BOLD);
         otaBtn.setTextColor(palette.accent);
@@ -1919,7 +2399,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         otaBtn.setOnClickListener(v -> {
             otaBtn.setText("Yoxlanır...");
             StationCatalogUpdater.syncNowAsync(this, false, (updated, msg) -> {
-                otaBtn.setText("Radio siyahısını internetdən yenilə (OTA)");
+                otaBtn.setText("Stansiyaları yenilə");
                 Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
                 if (updated) {
                     rebuildChips();
@@ -1930,8 +2410,8 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
         box.addView(otaBtn);
 
         TextView info = new TextView(this);
-        info.setText("Changan radio v2.2.0 (Kataloq v" + repo.getCatalogVersion() + ")\n"
-                + repo.getAllStations().size() + " canlı stansiya · Ehtiyat yayım · Canlı avto-bərpa · OTA aktivdir.");
+        info.setText("Changan Radio v3.1.0 (Kataloq v" + repo.getCatalogVersion() + ")\n"
+                + repo.getAllStations().size() + " canlı stansiya · 100% yoxlanılmış · Avto-bərpa və GitHub OTA aktivdir.");
         info.setTextSize(12.5f);
         info.setTextColor(palette.textMuted);
         box.addView(info);
@@ -1954,6 +2434,7 @@ public final class MainActivity extends AppCompatActivity implements RadioPlayba
                 service.removeListener(this);
                 service.shutdownCompletely();
                 unbindService(conn);
+                bindingRequested = false;
                 bound = false;
                 service = null;
             }

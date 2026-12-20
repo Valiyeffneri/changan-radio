@@ -2,7 +2,6 @@ package az.c589.radio;
 
 import android.app.Activity;
 import android.app.Application;
-import android.content.ComponentCallbacks;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.content.res.Resources;
@@ -10,7 +9,7 @@ import android.os.Bundle;
 import android.util.DisplayMetrics;
 
 public final class ChanganRadioApp extends Application
-        implements Application.ActivityLifecycleCallbacks, ComponentCallbacks {
+        implements Application.ActivityLifecycleCallbacks {
 
     private static final int TARGET_DPI = 320;
 
@@ -36,13 +35,14 @@ public final class ChanganRadioApp extends Application
             if (prev != null) prev.uncaughtException(t, e);
         });
         registerActivityLifecycleCallbacks(this);
-        registerComponentCallbacks(this);
+        // Application already dispatches trim/configuration events to registered components.
     }
 
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         if (newConfig != null) {
             Resources res = getResources();
+            newConfig = new Configuration(newConfig);
             patchConfig(newConfig, res != null ? res.getDisplayMetrics() : null);
         }
         applyCarDpi(this);
@@ -56,7 +56,11 @@ public final class ChanganRadioApp extends Application
     @Override public void onActivityStopped(Activity a) {}
     @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
     @Override public void onActivityDestroyed(Activity a) {}
-    @Override public void onLowMemory() {}
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN || level == TRIM_MEMORY_RUNNING_CRITICAL)
+            az.c589.radio.ui.StationLogoLoader.trim();
+    }
 
     @SuppressWarnings("deprecation")
     public static void applyCarDpi(Context ctx) {

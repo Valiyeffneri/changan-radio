@@ -1,5 +1,8 @@
 package az.c589.radio.player;
 
+import android.content.Context;
+import android.os.SystemClock;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -17,11 +20,14 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import az.c589.radio.data.RadioRepository;
+import az.c589.radio.data.StationCatalogUpdater;
 import az.c589.radio.model.RadioStation;
 
 /**
- * Autonomous live stream self-healer:
- * 1) Checks the station's official webpage (if configured) for a fresh stream URL.
+ * Multi-layer autonomous live stream self-healer:
+ * 0) Pulls the latest GitHub OTA catalog if a fresher repaired URL was published.
+ * 1) Extracts live streams from the station's official webpage (e.g. 90fm.az, ntv.az).
  * 2) Queries redundant Radio-Browser API mirrors by station name + country code.
  * 3) Live-probes every candidate URL (HTTP 200 + real audio/HLS bytes) before returning it.
  */
@@ -31,25 +37,26 @@ public final class StreamSelfHealer {
         void onResolved(String workingUrl);
     }
 
-    private static final String UA = "ChanganRadio/2.1 (Android 9; C589)";
+    private static final String UA = "ChanganRadio/3.1 (Android 9; C589)";
     private static final String[] RB_MIRRORS = {
             "https://de1.api.radio-browser.info",
             "https://fi1.api.radio-browser.info",
             "https://at1.api.radio-browser.info"
     };
     private static final Pattern STREAM_URL_PAT = Pattern.compile(
-            "https?://[^\\s\"'<>]+?(?:/live(?:\\.m3u8)?|/stream|\\.m3u8|\\.mp3|\\.aac|shoutcast|icecast)[^\\s\"'<>]*",
+            "https?://[^\\s\"'<>]+?(?:/live(?:\\.m3u8)?|/stream|\\.m3u8|\\.mp3|\\.aac|icecast\\.audio|shoutcast|icecast)[^\\s\"'<>]*",
             Pattern.CASE_INSENSITIVE
     );
 
     private StreamSelfHealer() {}
 
-    public static void resolveReplacementAsync(RadioStation station, Set<String> failedUrls, Callback cb) {
+    public static void resolveReplacementAsync(Context ctx, RadioStation station, Set<String> failedUrls, Callback cb) {
         if (station == null || cb == null) return;
+        final Context appCtx = ctx != null ? ctx.getApplicationContext() : null;
         Thread t = new Thread(() -> {
             String found = null;
             try {
-                found = resolveSync(station, failedUrls);
+                found = resolveSync(appCtx, station, failedUrls);
             } catch (Throwable ignored) {}
             cb.onResolved(found);
         }, "C589_SelfHeal");
@@ -57,14 +64,34 @@ public final class StreamSelfHealer {
         t.start();
     }
 
-    private static String resolveSync(RadioStation st, Set<String> failedUrls) {
+    private static String resolveSync(Context appCtx, RadioStation st, Set<String> failedUrls) {
+        long deadline = SystemClock.elapsedRealtime() + 13_000L;
         Set<String> tried = new LinkedHashSet<>();
         if (failedUrls != null) tried.addAll(failedUrls);
 
-        // Pass 1: Official webpage direct stream extraction (e.g. radio.ntv.az)
-        if (st.officialSite != null && st.officialSite.startsWith("http")) {
+        // Pass 0: Check GitHub OTA catalog for a freshly healed URL from the twice-daily health bot
+        if (appCtx != null && SystemClock.elapsedRealtime() < deadline) {
+            try {
+                if (StationCatalogUpdater.syncBlockingIfPossible(appCtx)) {
+                    RadioStation fresh = RadioRepository.get(appCtx).findById(st.id);
+                    if (fresh != null) {
+                        for (String u : fresh.getCandidateUrls(null)) {
+                            if (SystemClock.elapsedRealtime() >= deadline) return null;
+                            if (tried.contains(u)) continue;
+                            tried.add(u);
+                            if (probeLiveAudio(u)) return u;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        // Pass 1: Official webpage direct stream extraction (e.g. 90fm.az, radio.ntv.az)
+        if (st.officialSite != null && st.officialSite.startsWith("http")
+                && SystemClock.elapsedRealtime() < deadline) {
             List<String> siteCands = extractFromOfficialSite(st.officialSite);
             for (String u : siteCands) {
+                if (SystemClock.elapsedRealtime() >= deadline) return null;
                 if (tried.contains(u)) continue;
                 tried.add(u);
                 if (probeLiveAudio(u)) return u;
@@ -74,9 +101,11 @@ public final class StreamSelfHealer {
         // Pass 2: Global Radio-Browser API lookup (exact name, then ASCII-folded name)
         List<String> queries = buildSearchQueries(st.name);
         for (String q : queries) {
-            List<String> rbCands = queryRadioBrowser(q, st.country);
+            if (SystemClock.elapsedRealtime() >= deadline) return null;
+            List<String> rbCands = queryRadioBrowser(q, st.country, deadline);
             int checked = 0;
             for (String u : rbCands) {
+                if (SystemClock.elapsedRealtime() >= deadline) return null;
                 if (tried.contains(u)) continue;
                 tried.add(u);
                 checked++;
@@ -89,7 +118,7 @@ public final class StreamSelfHealer {
 
     private static List<String> extractFromOfficialSite(String siteUrl) {
         List<String> out = new ArrayList<>();
-        String html = httpGetText(siteUrl, 5000, 6000, 180_000);
+        String html = httpGetText(siteUrl, 4500, 5000, 180_000);
         if (html == null || html.isEmpty()) return out;
         Matcher m = STREAM_URL_PAT.matcher(html);
         while (m.find()) {
@@ -108,7 +137,6 @@ public final class StreamSelfHealer {
         if (!trimmed.isEmpty()) out.add(trimmed);
         String folded = foldAscii(trimmed);
         if (!folded.isEmpty() && !folded.equalsIgnoreCase(trimmed)) out.add(folded);
-        // Strip generic words ("FM", "Radio", "Radyo", "radiosu") for broader match
         String core = folded.replaceAll("(?i)\\b(fm|radio|radyo|radiosu|radyosu)\\b", "").trim()
                 .replaceAll("\\s+", " ");
         if (core.length() >= 4 && !out.contains(core)) out.add(core);
@@ -125,7 +153,7 @@ public final class StreamSelfHealer {
                 .replace('ğ', 'g').replace('Ğ', 'G');
     }
 
-    private static List<String> queryRadioBrowser(String query, String country) {
+    private static List<String> queryRadioBrowser(String query, String country, long deadline) {
         List<String> out = new ArrayList<>();
         try {
             String encQ = URLEncoder.encode(query, "UTF-8");
@@ -135,7 +163,8 @@ public final class StreamSelfHealer {
                     + (cc.isEmpty() ? "" : ("&countrycode=" + cc))
                     + "&hidebroken=true&order=votes&reverse=true&limit=8";
             for (String mirror : RB_MIRRORS) {
-                String body = httpGetText(mirror + path, 4500, 5000, 120_000);
+                if (SystemClock.elapsedRealtime() >= deadline) break;
+                String body = httpGetText(mirror + path, 4000, 4500, 120_000);
                 if (body == null || body.isEmpty()) continue;
                 JSONArray arr = new JSONArray(body);
                 for (int i = 0; i < arr.length(); i++) {
@@ -159,8 +188,8 @@ public final class StreamSelfHealer {
             URL u = new URL(urlStr);
             conn = (HttpURLConnection) u.openConnection();
             conn.setInstanceFollowRedirects(true);
-            conn.setConnectTimeout(4500);
-            conn.setReadTimeout(4500);
+            conn.setConnectTimeout(4000);
+            conn.setReadTimeout(4000);
             conn.setRequestProperty("User-Agent", UA);
             conn.setRequestProperty("Icy-MetaData", "0");
             int code = conn.getResponseCode();
@@ -171,10 +200,9 @@ public final class StreamSelfHealer {
             try (InputStream is = conn.getInputStream()) {
                 byte[] buf = new byte[512];
                 int n = is.read(buf);
-                if (n < 32) return false;
-                // Reject HTML error pages disguised with wrong content-type
-                String head = new String(buf, 0, Math.min(n, 64), StandardCharsets.US_ASCII).toLowerCase(Locale.US);
-                if (head.contains("<html") || head.contains("<!doctype")) return false;
+                if (n < 24) return false;
+                String head = new String(buf, 0, Math.min(n, 80), StandardCharsets.US_ASCII).toLowerCase(Locale.US);
+                if (head.contains("<html") || head.contains("<!doctype") || head.contains("[playlist]")) return false;
                 return true;
             }
         } catch (Throwable ignored) {

@@ -1,8 +1,8 @@
-name: Changan Radio Nightly Stream Health Check
+name: Changan Radio Stream Health & Auto-Heal
 
 on:
   schedule:
-    - cron: '0 2 * * *' # Every day at 06:00 Baku time (02:00 UTC)
+    - cron: '0 2,14 * * *' # Twice daily: 06:00 and 18:00 Baku time
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Run 616-station live health check & auto-healer
+      - name: Run full live stream health check & auto-healer
         run: python -u scripts/nightly_health_check.py
       - name: Commit repaired catalog if changed
         run: |

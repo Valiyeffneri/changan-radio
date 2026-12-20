@@ -71,8 +71,14 @@ public final class AudioSpectrumView extends View implements Choreographer.Frame
         }
     }
 
+    @Override public void onVisibilityAggregated(boolean visible) {
+        super.onVisibilityAggregated(visible);
+        if (!visible) stopFrames();
+        else if (animating) startFrames();
+    }
+
     private void startFrames() {
-        if (!framePosted && isAttachedToWindow()) {
+        if (!framePosted && isAttachedToWindow() && isShown() && getWindowVisibility() == VISIBLE) {
             framePosted = true;
             lastFrameNs = 0L;
             Choreographer.getInstance().postFrameCallback(this);

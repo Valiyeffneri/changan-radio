@@ -12,7 +12,10 @@
       "color": "#0EA5E9",
       "id": "az_001",
       "logo": "logos/az_001.webp",
-      "site": "https://radio.ntv.az/"
+      "site": "https://radio.ntv.az/",
+      "backups": [
+        "http://radio-stream.ntv.az/live"
+      ]
     },
     {
       "name": "İctimai radio",
@@ -25,7 +28,8 @@
       "color": "#2563EB",
       "id": "az_002",
       "logo": "logos/az_002.webp",
-      "site": "https://itv.az/"
+      "site": "https://itv.az/",
+      "backups": []
     },
     {
       "name": "ASAN radio",
@@ -53,7 +57,11 @@
       "bitrate": "128",
       "color": "#E11D48",
       "id": "az_004",
-      "logo": "logos/az_004.webp"
+      "logo": "logos/az_004.webp",
+      "site": "https://106fm.az/",
+      "backups": [
+        "http://audiostr.atv.az/106fm"
+      ]
     },
     {
       "name": "Azad Azərbaycan",
@@ -65,7 +73,11 @@
       "bitrate": "192",
       "color": "#F43F5E",
       "id": "az_005",
-      "logo": "logos/az_005.webp"
+      "logo": "logos/az_005.webp",
+      "site": "https://106-3fm.az/",
+      "backups": [
+        "http://audiostr.atv.az/106.3fm"
+      ]
     },
     {
       "name": "AVTO FM",
@@ -78,7 +90,8 @@
       "color": "#F59E0B",
       "id": "az_006",
       "logo": "logos/az_006.webp",
-      "site": "https://avtofm.az/"
+      "site": "https://avtofm.az/",
+      "backups": []
     },
     {
       "name": "Xəzər FM",
@@ -107,7 +120,10 @@
       "color": "#EF4444",
       "id": "az_008",
       "logo": "logos/az_008.webp",
-      "site": "https://arazfm.az/"
+      "site": "https://arazfm.az/",
+      "backups": [
+        "http://s39.myradiostream.com/5458/listen.mp3"
+      ]
     },
     {
       "name": "Media FM",
@@ -120,7 +136,10 @@
       "color": "#8B5CF6",
       "id": "az_009",
       "logo": "logos/az_009.webp",
-      "site": "https://mediafm.az/"
+      "site": "https://mediafm.az/",
+      "backups": [
+        "http://icecast.livetv.az/mediafm"
+      ]
     },
     {
       "name": "Radio enerji",
@@ -132,7 +151,11 @@
       "bitrate": "128",
       "color": "#EA580C",
       "id": "az_010",
-      "logo": "logos/az_010.webp"
+      "logo": "logos/az_010.webp",
+      "site": "https://radioenerji.az/",
+      "backups": [
+        "http://icecast.livetv.az/antennfm"
+      ]
     },
     {
       "name": "Baku hit FM",
@@ -144,7 +167,11 @@
       "bitrate": "192",
       "color": "#EC4899",
       "id": "az_011",
-      "logo": "logos/az_011.webp"
+      "logo": "logos/az_011.webp",
+      "site": "https://bakuhitfm.az/",
+      "backups": [
+        "http://stream.bakuradioalliance.az/hitfm"
+      ]
     },
     {
       "name": "Dalğa FM",
@@ -156,7 +183,11 @@
       "bitrate": "128",
       "color": "#0891B2",
       "id": "az_012",
-      "logo": "logos/az_012.webp"
+      "logo": "logos/az_012.webp",
+      "site": "https://dalgafm.az/",
+      "backups": [
+        "http://live.dinle.az/dalgafm"
+      ]
     },
     {
       "id": "az_049",
@@ -168,7 +199,11 @@
       "format": "MP3",
       "bitrate": "192",
       "color": "#EC4899",
-      "logo": "logos/az_049.webp"
+      "logo": "logos/az_049.webp",
+      "site": "https://bakuretrofm.az/",
+      "backups": [
+        "http://stream.bakuradioalliance.az/retrofm"
+      ]
     },
     {
       "name": "Planet FM",
@@ -180,7 +215,11 @@
       "bitrate": "128",
       "color": "#7C3AED",
       "id": "az_013",
-      "logo": "logos/az_013.webp"
+      "logo": "logos/az_013.webp",
+      "site": "https://planetfm.az/",
+      "backups": [
+        "http://live.dinle.az/planetfm"
+      ]
     },
     {
       "name": "Radio Space",
@@ -192,7 +231,9 @@
       "bitrate": "128",
       "color": "#3B82F6",
       "id": "az_014",
-      "logo": "logos/az_014.webp"
+      "logo": "logos/az_014.webp",
+      "site": "https://spacetv.az/",
+      "backups": []
     },
     {
       "name": "Real FM",
@@ -204,7 +245,9 @@
       "bitrate": "256",
       "color": "#DC2626",
       "id": "az_015",
-      "logo": "logos/az_015.webp"
+      "logo": "logos/az_015.webp",
+      "site": "https://realfm.az/",
+      "backups": []
     },
     {
       "name": "Sağlam radio",
@@ -219,7 +262,8 @@
       "logo": "logos/az_016.webp",
       "backups": [
         "https://s24.myradiostream.com/:17446/listen.mp3?nocache=1717082000"
-      ]
+      ],
+      "site": "https://saglamradio.az/"
     },
     {
       "name": "Yurd FM",
@@ -234,7 +278,8 @@
       "logo": "logos/az_017.webp",
       "backups": [
         "http://icecast.livetv.az/yurdfm"
-      ]
+      ],
+      "site": "https://yurdfm.az/"
     },
     {
       "name": "TMB radio",
@@ -246,7 +291,9 @@
       "bitrate": "128",
       "color": "#F97316",
       "id": "az_019",
-      "logo": "logos/az_019.webp"
+      "logo": "logos/az_019.webp",
+      "site": "https://tmb.az/",
+      "backups": []
     },
     {
       "name": "Day.Az radio",
@@ -260,8 +307,10 @@
       "id": "az_020",
       "logo": "logos/az_020.webp",
       "backups": [
-        "https://radio.day.az:9443/aac128"
-      ]
+        "https://radio.day.az:9443/aac128",
+        "https://radio.day.az:9443/aac48"
+      ],
+      "site": "https://radio.day.az/"
     },
     {
       "name": "AutoLife Azərbaycan",
@@ -273,7 +322,11 @@
       "bitrate": "128",
       "color": "#EAB308",
       "id": "az_021",
-      "logo": "logos/az_021.webp"
+      "logo": "logos/az_021.webp",
+      "site": "https://autoliferadio.com/",
+      "backups": [
+        "http://radio.autoliferadio.com:8090/radio"
+      ]
     },
     {
       "name": "Anti radio",
@@ -288,7 +341,8 @@
       "logo": "logos/az_022.webp",
       "backups": [
         "https://stream.antiradio.net/listen/anti_radio/mp3"
-      ]
+      ],
+      "site": "https://antiradio.net/"
     },
     {
       "name": "BOSS radio",
@@ -312,7 +366,9 @@
       "bitrate": "128",
       "color": "#B45309",
       "id": "az_024",
-      "logo": "logos/az_024.webp"
+      "logo": "logos/az_024.webp",
+      "site": "https://mediafm.az/",
+      "backups": []
     },
     {
       "name": "Media FM jazz",
@@ -324,7 +380,9 @@
       "bitrate": "128",
       "color": "#4F46E5",
       "id": "az_025",
-      "logo": "logos/az_025.webp"
+      "logo": "logos/az_025.webp",
+      "site": "https://mediafm.az/",
+      "backups": []
     },
     {
       "name": "Media FM relax",
@@ -336,7 +394,9 @@
       "bitrate": "128",
       "color": "#0D9488",
       "id": "az_026",
-      "logo": "logos/az_026.webp"
+      "logo": "logos/az_026.webp",
+      "site": "https://mediafm.az/",
+      "backups": []
     },
     {
       "name": "Baku jazz radio",
@@ -384,7 +444,10 @@
       "bitrate": "128",
       "color": "#7C3AED",
       "id": "az_033",
-      "logo": "logos/az_033.webp"
+      "logo": "logos/az_033.webp",
+      "backups": [
+        "http://icecast.livetv.az/yusif"
+      ]
     },
     {
       "name": "Yalnız FM",
@@ -510,7 +573,7 @@
       "id": "az_047",
       "name": "Rap FM Azərbaycan",
       "country": "AZ",
-      "freq": "97.7 FM",
+      "freq": "Onlayn",
       "category": "Pop və hit",
       "url": "https://radio.telesmart.az/listen/rapfmazerbaijan/radio.mp3",
       "format": "MP3",
@@ -588,18 +651,6 @@
       ]
     },
     {
-      "name": "Power pop",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Türk pop",
-      "url": "https://listen.powerapp.com.tr/powerpop/128/chunks.m3u8",
-      "format": "HLS",
-      "bitrate": "",
-      "color": "#EC4899",
-      "id": "tr_004",
-      "logo": "logos/tr_004.webp"
-    },
-    {
       "name": "Power love",
       "country": "TR",
       "freq": "Onlayn",
@@ -631,21 +682,6 @@
       ]
     },
     {
-      "name": "PowerTürk dans",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Türk pop",
-      "url": "https://listen.powerapp.com.tr/powerturkdans/abr/powerturkdans/128/playlist.m3u8",
-      "format": "HLS",
-      "bitrate": "",
-      "color": "#F43F5E",
-      "id": "tr_007",
-      "logo": "logos/tr_007.webp",
-      "backups": [
-        "https://listen.powerapp.com.tr/powerturkdans/abr/playlist.m3u8"
-      ]
-    },
-    {
       "name": "Power gold",
       "country": "TR",
       "freq": "Onlayn",
@@ -672,7 +708,7 @@
     {
       "name": "TRT türkü",
       "country": "TR",
-      "freq": "Onlayn",
+      "freq": "103.4 FM",
       "category": "Türkü və xalq",
       "url": "https://rd-trtturku.medya.trt.com.tr/master_128.m3u8",
       "format": "HLS",
@@ -684,7 +720,7 @@
     {
       "name": "TRT nağme",
       "country": "TR",
-      "freq": "Onlayn",
+      "freq": "101.6 FM",
       "category": "Nostalji və TSM",
       "url": "https://rd-trtnagme.medya.trt.com.tr/master_128.m3u8",
       "format": "HLS",
@@ -1265,7 +1301,7 @@
     {
       "name": "Diyanet radyo",
       "country": "TR",
-      "freq": "Onlayn",
+      "freq": "103.8 FM",
       "category": "Dini və söhbət",
       "url": "https://eustr73.mediatriple.net/videoonlylive/mtikoimxnztxlive/broadcast_5e3c1171d7d2a.smil/playlist.m3u8",
       "format": "HLS",
@@ -1546,18 +1582,6 @@
       "logo": "logos/tr_075.webp"
     },
     {
-      "id": "tr_076",
-      "name": "Radyo Imparator",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Arabesk və damar",
-      "url": "http://radyo.yayin.com.tr:4012/;stream.mp3",
-      "format": "MP3",
-      "bitrate": "128",
-      "color": "#EC4899",
-      "logo": "logos/tr_076.webp"
-    },
-    {
       "id": "tr_077",
       "name": "Radyo Space",
       "country": "TR",
@@ -1568,18 +1592,6 @@
       "bitrate": "128",
       "color": "#06B6D4",
       "logo": "logos/tr_077.webp"
-    },
-    {
-      "id": "tr_078",
-      "name": "Radyo K.İ.",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Regional",
-      "url": "http://radyoki.kocaeli.edu.tr:8000/;stream.mp3",
-      "format": "MP3",
-      "bitrate": "128",
-      "color": "#EF4444",
-      "logo": "logos/tr_078.webp"
     },
     {
       "id": "tr_079",
@@ -1693,7 +1705,7 @@
       "id": "tr_088",
       "name": "Power FM",
       "country": "TR",
-      "freq": "Onlayn",
+      "freq": "100.0 FM",
       "category": "Xarici pop və dans",
       "url": "https://live.powerapp.com.tr/powerfmadver/abr/playlist.m3u8",
       "format": "HLS",
@@ -1838,7 +1850,7 @@
       "id": "tr_099",
       "name": "Kent FM",
       "country": "TR",
-      "freq": "Onlayn",
+      "freq": "101.8 FM",
       "category": "Regional",
       "url": "https://wowza1.radyotvonline.com/unitedmedia/kentfm.stream/playlist.m3u8",
       "format": "HLS",
@@ -1860,18 +1872,6 @@
       "bitrate": "",
       "color": "#EC4899",
       "logo": "logos/tr_100.webp"
-    },
-    {
-      "id": "tr_101",
-      "name": "Gönül türküleri",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Türkü və xalq",
-      "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/GONUL_TURKULERI128AAC.aac?dist=onlineradiobox",
-      "format": "AAC+",
-      "bitrate": "128",
-      "color": "#06B6D4",
-      "logo": "logos/tr_101.webp"
     },
     {
       "id": "tr_102",
@@ -2183,7 +2183,7 @@
       "id": "tr_127",
       "name": "Moral FM",
       "country": "TR",
-      "freq": "Onlayn",
+      "freq": "105.0 FM",
       "category": "Dini və söhbət",
       "url": "https://stream.zeno.fm/0cfiqwdkobavv",
       "format": "MP3",
@@ -2435,7 +2435,7 @@
       "id": "tr_148",
       "name": "Radyo Mega",
       "country": "TR",
-      "freq": "Onlayn",
+      "freq": "105.4 FM",
       "category": "Xarici pop və dans",
       "url": "http://radyomega.ozelip.com:8210/;",
       "format": "MP3",
@@ -3065,18 +3065,6 @@
       "logo": "logos/tr_200.webp"
     },
     {
-      "id": "tr_201",
-      "name": "Botan FM",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Regional",
-      "url": "https://anadolu.liderhost.com.tr/8166/stream",
-      "format": "MP3",
-      "bitrate": "128",
-      "color": "#14B8A6",
-      "logo": "logos/tr_201.webp"
-    },
-    {
       "id": "tr_202",
       "name": "Radio FK",
       "country": "TR",
@@ -3368,18 +3356,6 @@
       "logo": "logos/tr_233.webp"
     },
     {
-      "id": "tr_234",
-      "name": "Pir Yolu",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Dini və söhbət",
-      "url": "http://radyopiryolu.canliyayinda.com:8165/",
-      "format": "MP3",
-      "bitrate": "128",
-      "color": "#EF4444",
-      "logo": "logos/tr_234.webp"
-    },
-    {
       "id": "tr_235",
       "name": "Azadi FM",
       "country": "TR",
@@ -3462,18 +3438,6 @@
       "bitrate": "",
       "color": "#10B981",
       "logo": "logos/tr_241.webp"
-    },
-    {
-      "id": "tr_242",
-      "name": "Pazarcık",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Caz və klassik",
-      "url": "http://yayin.pazarcikfm.com:9090/",
-      "format": "MP3",
-      "bitrate": "128",
-      "color": "#F59E0B",
-      "logo": "logos/tr_242.webp"
     },
     {
       "id": "tr_243",
@@ -3737,18 +3701,6 @@
       "logo": "logos/tr_268.webp"
     },
     {
-      "id": "tr_269",
-      "name": "Meteorolojinin sesi",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Regional",
-      "url": "http://radyomgm.canliyayinda.com/;stream.mp3",
-      "format": "MP3",
-      "bitrate": "128",
-      "color": "#06B6D4",
-      "logo": "logos/tr_269.webp"
-    },
-    {
       "id": "tr_270",
       "name": "Enderun FM",
       "country": "TR",
@@ -3876,7 +3828,7 @@
       "id": "tr_281",
       "name": "Küpe FM",
       "country": "TR",
-      "freq": "Onlayn",
+      "freq": "97.0 FM",
       "category": "Regional",
       "url": "https://icecast.netmedya.net/kupefm",
       "format": "AAC+",
@@ -3924,7 +3876,7 @@
       "id": "tr_285",
       "name": "Lig radyo",
       "country": "TR",
-      "freq": "Onlayn",
+      "freq": "92.4 FM",
       "category": "Xəbər və idman",
       "url": "https://ligradyo.radyotvonline.net/ligradyo",
       "format": "MP3",
@@ -3961,18 +3913,6 @@
       "backups": [
         "https://caz.radioca.st/stream"
       ]
-    },
-    {
-      "id": "tr_289",
-      "name": "Power Earth",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Türk pop",
-      "url": "http://listen.powerapp.com.tr/powerearth/abr/playlist.m3u8",
-      "format": "HLS",
-      "bitrate": "",
-      "color": "#10B981",
-      "logo": "logos/tr_289.webp"
     },
     {
       "id": "tr_291",
@@ -4333,18 +4273,6 @@
       "logo": "logos/tr_325.webp"
     },
     {
-      "id": "tr_326",
-      "name": "Radyo Mars",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Regional",
-      "url": "https://yayin.radyomadyo.com:9400/stream",
-      "format": "AAC+",
-      "bitrate": "128",
-      "color": "#F59E0B",
-      "logo": "logos/tr_326.webp"
-    },
-    {
       "id": "tr_327",
       "name": "Oyunpiyat",
       "country": "TR",
@@ -4485,13 +4413,12 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Regional",
-      "url": "http://yayin.radyomadyo.com:8770/",
+      "url": "https://stream.xradio.com.tr:8770/stream",
       "format": "AAC+",
       "bitrate": "128",
       "color": "#8B5CF6",
       "logo": "logos/tr_339.webp",
       "backups": [
-        "https://stream.xradio.com.tr:8770/stream",
         "http://stream.xradio.com.tr:8770/"
       ]
     },
@@ -4547,18 +4474,6 @@
       "logo": "logos/tr_343.webp"
     },
     {
-      "id": "tr_344",
-      "name": "Köroğlu FM",
-      "country": "TR",
-      "freq": "93.7 FM",
-      "category": "Türk pop",
-      "url": "https://yayin.turkhosted.com:6068/stream?/;stream.mp3",
-      "format": "AAC+",
-      "bitrate": "64",
-      "color": "#D97706",
-      "logo": "logos/tr_344.webp"
-    },
-    {
       "id": "tr_345",
       "name": "Serhat FM",
       "country": "TR",
@@ -4586,7 +4501,7 @@
       "id": "tr_347",
       "name": "Radyo Alaturka",
       "country": "TR",
-      "freq": "Onlayn",
+      "freq": "91.0 FM",
       "category": "Regional",
       "url": "https://yayin.jumboserver.net:9100/stream",
       "format": "AAC+",
@@ -4989,18 +4904,6 @@
       "bitrate": "",
       "color": "#0EA5E9",
       "logo": "logos/tr_383.webp"
-    },
-    {
-      "id": "tr_384",
-      "name": "PowerTürk rap",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Türk pop",
-      "url": "https://live.powerapp.com.tr/powerturkrap/abr/playlist.m3u8",
-      "format": "HLS",
-      "bitrate": "",
-      "color": "#E11D48",
-      "logo": "logos/tr_384.webp"
     },
     {
       "id": "tr_385",
@@ -5435,18 +5338,6 @@
       "logo": "logos/tr_424.webp"
     },
     {
-      "id": "tr_425",
-      "name": "Halkın sesi radyo",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Türkü və xalq",
-      "url": "https://halkinse.80.yayin.com.tr/;",
-      "format": "MP3",
-      "bitrate": "64",
-      "color": "#06B6D4",
-      "logo": "logos/tr_425.webp"
-    },
-    {
       "id": "tr_426",
       "name": "Radyo Zile FM",
       "country": "TR",
@@ -5616,18 +5507,6 @@
       "bitrate": "128",
       "color": "#D97706",
       "logo": "logos/tr_440.webp"
-    },
-    {
-      "id": "tr_441",
-      "name": "Bizim İller radyo",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Dini və söhbət",
-      "url": "http://yayin.yayindakiler.com:4078/",
-      "format": "AAC+",
-      "bitrate": "64",
-      "color": "#14B8A6",
-      "logo": "logos/tr_441.webp"
     },
     {
       "id": "tr_442",
@@ -6007,11 +5886,12 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Slow və rahat",
-      "url": "http://23.88.71.53:4000/stream",
+      "url": "https://radyobozcaada.80.yayin.com.tr/stream",
       "format": "AAC+",
       "bitrate": "64",
       "color": "#D97706",
-      "logo": "logos/tr_476.webp"
+      "logo": "logos/tr_476.webp",
+      "backups": []
     },
     {
       "id": "tr_477",
@@ -6590,18 +6470,6 @@
       "logo": "logos/tr_532.webp"
     },
     {
-      "id": "tr_533",
-      "name": "Radyo KOÇ",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Regional",
-      "url": "https://stores.powerapp.com.tr/kocschool/mpeg/icecast.audio",
-      "format": "MP3",
-      "bitrate": "125",
-      "color": "#06B6D4",
-      "logo": "logos/tr_533.webp"
-    },
-    {
       "id": "tr_534",
       "name": "Radyo 68",
       "country": "TR",
@@ -6890,18 +6758,6 @@
       "logo": "logos/tr_558.webp"
     },
     {
-      "id": "tr_559",
-      "name": "Bogazliyan FM",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Regional",
-      "url": "https://radyo.radyoimza.com/8008/stream",
-      "format": "MP3",
-      "bitrate": "24",
-      "color": "#2563EB",
-      "logo": "logos/tr_559.webp"
-    },
-    {
       "id": "tr_560",
       "name": "Radio Fury Fusion",
       "country": "TR",
@@ -6919,11 +6775,12 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Regional",
-      "url": "https://gozdefm.80.yayin.com.tr/stream",
+      "url": "https://sslyayin.radyoyayini.com:7067/stream",
       "format": "AAC+",
       "bitrate": "128",
       "color": "#14B8A6",
-      "logo": "logos/tr_561.webp"
+      "logo": "logos/tr_561.webp",
+      "backups": []
     },
     {
       "id": "tr_562",
@@ -7502,18 +7359,6 @@
       "logo": "logos/tr_613.webp"
     },
     {
-      "id": "tr_614",
-      "name": "Alanya FM",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Türk pop",
-      "url": "https://radyo.yayin.com.tr:5156/stream?",
-      "format": "AAC+",
-      "bitrate": "48",
-      "color": "#F59E0B",
-      "logo": "logos/tr_614.webp"
-    },
-    {
       "id": "tr_615",
       "name": "Radyo 9",
       "country": "TR",
@@ -7622,18 +7467,6 @@
       "logo": "logos/tr_623.webp"
     },
     {
-      "id": "tr_624",
-      "name": "Radyo Ahenk",
-      "country": "TR",
-      "freq": "Onlayn",
-      "category": "Regional",
-      "url": "https://yayin.radyomadyo.com:8014/stream",
-      "format": "AAC+",
-      "bitrate": "128",
-      "color": "#E11D48",
-      "logo": "logos/tr_624.webp"
-    },
-    {
       "id": "tr_627",
       "name": "Yeni pop",
       "country": "TR",
@@ -7658,5 +7491,5 @@
       "logo": "logos/tr_628.webp"
     }
   ],
-  "catalogVersion": 210
+  "catalogVersion": 220
 }

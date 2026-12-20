@@ -11,9 +11,9 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Lightweight zero-cost OTA station catalog updater.
- * Pulls updated stations.json (with repaired links and backups) from GitHub Raw / HTTPS
- * so broken radio links never require rebuilding or reinstalling the APK.
+ * Lightweight zero-cost GitHub OTA station catalog updater.
+ * Pulls updated stations.json (with repaired links and backups) from GitHub Raw HTTPS
+ * automatically every 6 hours and on-demand whenever a station needs repair.
  */
 public final class StationCatalogUpdater {
 
@@ -21,8 +21,8 @@ public final class StationCatalogUpdater {
         void onComplete(boolean updated, String message);
     }
 
-    private static final long SYNC_INTERVAL_MS = 24L * 60L * 60L * 1000L; // Once per 24h
-    private static final String UA = "ChanganRadio/2.1 (Android 9; C589)";
+    private static final long SYNC_INTERVAL_MS = 6L * 60L * 60L * 1000L; // Every 6 hours
+    private static final String UA = "ChanganRadio/3.1 (Android 9; C589)";
     private static volatile boolean inFlight = false;
 
     private StationCatalogUpdater() {}
@@ -32,6 +32,23 @@ public final class StationCatalogUpdater {
         long age = System.currentTimeMillis() - repo.getLastOtaSyncMs();
         if (age < SYNC_INTERVAL_MS) return;
         syncNowAsync(ctx, true, cb);
+    }
+
+    /** Synchronous quick OTA pull used by StreamSelfHealer to grab a freshly repaired URL from GitHub. */
+    public static boolean syncBlockingIfPossible(Context ctx) {
+        if (ctx == null || inFlight) return false;
+        inFlight = true;
+        try {
+            RadioRepository repo = RadioRepository.get(ctx.getApplicationContext());
+            String body = fetchJson(repo.getOtaUrl(), 4500, 6000);
+            if (body != null && !body.isEmpty()) {
+                return repo.applyOtaCatalogJson(body);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            inFlight = false;
+        }
+        return false;
     }
 
     public static void syncNowAsync(Context ctx, boolean silent, Callback cb) {
@@ -45,13 +62,14 @@ public final class StationCatalogUpdater {
             try {
                 RadioRepository repo = RadioRepository.get(appCtx);
                 String url = repo.getOtaUrl();
-                String body = fetchJson(url);
+                String body = fetchJson(url, 7000, 12000);
                 if (body != null && !body.isEmpty()) {
                     if (repo.applyOtaCatalogJson(body)) {
                         ok = true;
-                        msg = "Radio siyahısı yeniləndi (" + repo.getAllStations().size() + " stansiya)";
+                        msg = "Radio kataloqu yeniləndi · v" + repo.getCatalogVersion()
+                                + " (" + repo.getAllStations().size() + " stansiya)";
                     } else {
-                        msg = "Siyahı formatı etibarsızdır";
+                        msg = "Kataloq artıq ən son versiyadadır";
                     }
                 } else if (silent) {
                     repo.markOtaSyncAttempted();
@@ -70,14 +88,15 @@ public final class StationCatalogUpdater {
         t.start();
     }
 
-    private static String fetchJson(String urlStr) {
+    private static String fetchJson(String urlStr, int connMs, int readMs) {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(urlStr).openConnection();
             conn.setInstanceFollowRedirects(true);
-            conn.setConnectTimeout(7000);
-            conn.setReadTimeout(12000);
+            conn.setConnectTimeout(connMs);
+            conn.setReadTimeout(readMs);
             conn.setRequestProperty("User-Agent", UA);
+            conn.setRequestProperty("Cache-Control", "no-cache");
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) return null;
             try (InputStream is = conn.getInputStream()) {

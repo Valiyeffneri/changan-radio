@@ -57,13 +57,13 @@ public final class RadioRepository {
     private final List<RadioStation> builtInAz = new ArrayList<>();
     private final List<RadioStation> builtInTr = new ArrayList<>();
     private final List<RadioStation> customStations = new ArrayList<>();
-    private final Map<String, RadioStation> byId = new LinkedHashMap<>();
+    private volatile Map<String, RadioStation> byId = new LinkedHashMap<>();
     private final Map<String, String> healedUrls = new LinkedHashMap<>();
     private final List<String> favoriteIds = new ArrayList<>();
     private final List<String> recentIds = new ArrayList<>();
     private final List<String> songHistory = new ArrayList<>();
     private final List<StationGroup> groups = new ArrayList<>();
-    private int catalogVersion = 1;
+    private volatile int catalogVersion = 1;
 
     public static synchronized RadioRepository get(Context ctx) {
         if (sInstance == null) {
@@ -132,20 +132,31 @@ public final class RadioRepository {
             JSONArray tr = root.optJSONArray("tr");
             if (az == null || tr == null || az.length() < 20 || tr.length() < 200) return false;
 
+            if (root.optInt("catalogVersion", -1) < catalogVersion) return false;
+            List<RadioStation> nextAz = new ArrayList<>(), nextTr = new ArrayList<>();
+            parseArray(az, nextAz, false);
+            parseArray(tr, nextTr, false);
+            java.util.Set<String> ids = new java.util.HashSet<>();
+            for (List<RadioStation> list : java.util.Arrays.asList(nextAz, nextTr)) {
+                for (RadioStation station : list) {
+                    if (station.id.isEmpty() || !ids.add(station.id) || station.name.trim().isEmpty()
+                            || !(station.url.startsWith("https://") || station.url.startsWith("http://"))) return false;
+                }
+            }
+            if (nextAz.size() < 20 || nextTr.size() < 200) return false;
             File tmp = new File(appCtx.getFilesDir(), OTA_FILE_NAME + ".tmp");
             File target = new File(appCtx.getFilesDir(), OTA_FILE_NAME);
             try (FileOutputStream fos = new FileOutputStream(tmp)) {
                 fos.write(jsonText.getBytes(StandardCharsets.UTF_8));
                 fos.flush();
             }
-            if (target.exists()) target.delete();
             if (!tmp.renameTo(target)) return false;
 
             builtInAz.clear();
             builtInTr.clear();
             catalogVersion = root.optInt("catalogVersion", catalogVersion + 1);
-            parseArray(az, builtInAz, false);
-            parseArray(tr, builtInTr, false);
+            builtInAz.addAll(nextAz);
+            builtInTr.addAll(nextTr);
             rebuildIndex();
             // Clear stale self-healed overrides when a fresh verified catalog arrives
             healedUrls.clear();
@@ -269,10 +280,11 @@ public final class RadioRepository {
     }
 
     private void rebuildIndex() {
-        byId.clear();
-        for (RadioStation s : builtInAz) byId.put(s.id, s);
-        for (RadioStation s : builtInTr) byId.put(s.id, s);
-        for (RadioStation s : customStations) byId.put(s.id, s);
+        Map<String, RadioStation> index = new LinkedHashMap<>();
+        for (RadioStation s : builtInAz) index.put(s.id, s);
+        for (RadioStation s : builtInTr) index.put(s.id, s);
+        for (RadioStation s : customStations) index.put(s.id, s);
+        byId = index;
     }
 
     private void loadFavorites() {
@@ -415,19 +427,19 @@ public final class RadioRepository {
         prefs.edit().putString(KEY_GROUPS, arr.toString()).apply();
     }
 
-    public List<RadioStation> getAzStations() {
+    public synchronized List<RadioStation> getAzStations() {
         List<RadioStation> res = new ArrayList<>(builtInAz);
         for (RadioStation s : customStations) if ("AZ".equals(s.country)) res.add(0, s);
         return res;
     }
 
-    public List<RadioStation> getTrStations() {
+    public synchronized List<RadioStation> getTrStations() {
         List<RadioStation> res = new ArrayList<>(builtInTr);
         for (RadioStation s : customStations) if ("TR".equals(s.country)) res.add(0, s);
         return res;
     }
 
-    public List<RadioStation> getAllStations() {
+    public synchronized List<RadioStation> getAllStations() {
         List<RadioStation> res = new ArrayList<>(byId.size());
         res.addAll(getAzStations());
         res.addAll(getTrStations());
@@ -489,7 +501,7 @@ public final class RadioRepository {
         return out;
     }
 
-    public RadioStation getLastStation() {
+    public synchronized RadioStation getLastStation() {
         String id = prefs.getString(KEY_LAST_ID, null);
         RadioStation s = findById(id);
         if (s != null) return s;
@@ -536,7 +548,7 @@ public final class RadioRepository {
         return out;
     }
 
-    public RadioStation addCustomStation(String name, String country, String freq, String category, String url) {
+    public synchronized RadioStation addCustomStation(String name, String country, String freq, String category, String url) {
         String id = "custom_" + System.currentTimeMillis();
         String fmt = url.toLowerCase().contains(".m3u8") ? "HLS" : "MP3";
         RadioStation s = new RadioStation(id, name.trim(), country,
@@ -548,7 +560,7 @@ public final class RadioRepository {
         return s;
     }
 
-    public void deleteCustomStation(String id) {
+    public synchronized void deleteCustomStation(String id) {
         for (int i = 0; i < customStations.size(); i++) {
             if (customStations.get(i).id.equals(id)) {
                 customStations.remove(i);
