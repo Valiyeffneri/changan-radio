@@ -3118,11 +3118,14 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Regional",
-      "url": "https://stream2.rtvtakip.com:7016/stream?type=http&nocache=21",
+      "url": "https://live.radyo.in/8062/stream",
       "format": "MP3",
       "bitrate": "96",
       "color": "#F59E0B",
-      "logo": "logos/tr_206.webp"
+      "logo": "logos/tr_206.webp",
+      "backups": [
+        "https://stream2.rtvtakip.com:7016/stream?type=http&nocache=21"
+      ]
     },
     {
       "id": "tr_207",
@@ -7661,5 +7664,5 @@
       "logo": "logos/tr_628.webp"
     }
   ],
-  "catalogVersion": 212
+  "catalogVersion": 213
 }
