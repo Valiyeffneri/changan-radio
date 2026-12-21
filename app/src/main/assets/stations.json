@@ -4043,13 +4043,13 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Xarici pop və dans",
-      "url": "https://moondigitaledge.radyotvonline.net/danceland/playlist.m3u8",
+      "url": "https://likeradiostream.com/danceland",
       "format": "HLS",
       "bitrate": "",
       "color": "#8B5CF6",
       "logo": "logos/tr_303.webp",
       "backups": [
-        "https://likeradiostream.com/danceland"
+        "https://moondigitaledge.radyotvonline.net/danceland/playlist.m3u8"
       ]
     },
     {
@@ -7497,5 +7497,5 @@
       "logo": "logos/tr_628.webp"
     }
   ],
-  "catalogVersion": 221
+  "catalogVersion": 222
 }
