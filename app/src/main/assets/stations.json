@@ -1390,14 +1390,14 @@
       "country": "TR",
       "freq": "98.4 FM",
       "category": "Türk pop",
-      "url": "http://46.20.7.125/listen.pls",
+      "url": "https://ssldyg.radyotvonline.com/best/bestfm.stream/playlist.m3u8",
       "format": "MP3",
       "bitrate": "128",
       "color": "#F59E0B",
       "id": "tr_060",
       "logo": "logos/tr_060.webp",
       "backups": [
-        "https://ssldyg.radyotvonline.com/best/bestfm.stream/playlist.m3u8"
+        "http://46.20.7.125/listen.pls"
       ]
     },
     {
@@ -4455,13 +4455,13 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Rok və alternativ",
-      "url": "http://23613.live.streamtheworld.com/JOYTURK_ROCK128AAC.aac",
+      "url": "http://21633.live.streamtheworld.com/JOYTURK_ROCK128AAC.aac?/;stream.mp3",
       "format": "AAC+",
       "bitrate": "128",
       "color": "#EF4444",
       "logo": "logos/tr_342.webp",
       "backups": [
-        "http://21633.live.streamtheworld.com/JOYTURK_ROCK128AAC.aac?/;stream.mp3"
+        "http://23613.live.streamtheworld.com/JOYTURK_ROCK128AAC.aac"
       ]
     },
     {
@@ -7497,5 +7497,5 @@
       "logo": "logos/tr_628.webp"
     }
   ],
-  "catalogVersion": 222
+  "catalogVersion": 223
 }
