@@ -6718,11 +6718,14 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Türkü və xalq",
-      "url": "https://stream.radiotedu.com/radio",
+      "url": "https://stream.radiotedu.com/cazz-flac",
       "format": "AAC+",
       "bitrate": "320",
       "color": "#8B5CF6",
-      "logo": "logos/tr_555.webp"
+      "logo": "logos/tr_555.webp",
+      "backups": [
+        "https://stream.radiotedu.com/radio"
+      ]
     },
     {
       "id": "tr_556",
@@ -7497,5 +7500,5 @@
       "logo": "logos/tr_628.webp"
     }
   ],
-  "catalogVersion": 223
+  "catalogVersion": 224
 }
