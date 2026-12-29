@@ -2770,13 +2770,13 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Regional",
-      "url": "https://sslyayin.radyoyayini.com:7059/i",
+      "url": "http://live4.radyotvonline.com:9450/",
       "format": "MP3",
       "bitrate": "128",
       "color": "#D97706",
       "logo": "logos/tr_176.webp",
       "backups": [
-        "http://live4.radyotvonline.com:9450/"
+        "https://sslyayin.radyoyayini.com:7059/i"
       ]
     },
     {
@@ -7500,5 +7500,5 @@
       "logo": "logos/tr_628.webp"
     }
   ],
-  "catalogVersion": 224
+  "catalogVersion": 225
 }
