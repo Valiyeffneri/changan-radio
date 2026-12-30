@@ -1765,13 +1765,13 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Türk pop",
-      "url": "http://hayatmix.net/;yayin.mp3/;",
+      "url": "https://hayatmix.yayin.com.tr/mp3",
       "format": "MP3",
       "bitrate": "192",
       "color": "#D97706",
       "logo": "logos/tr_092.webp",
       "backups": [
-        "https://hayatmix.yayin.com.tr/mp3"
+        "http://hayatmix.net/;yayin.mp3/;"
       ]
     },
     {
@@ -7500,5 +7500,5 @@
       "logo": "logos/tr_628.webp"
     }
   ],
-  "catalogVersion": 225
+  "catalogVersion": 226
 }
