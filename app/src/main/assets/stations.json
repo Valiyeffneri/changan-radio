@@ -3145,11 +3145,14 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Xarici pop və dans",
-      "url": "https://moondigitaledge.radyotvonline.net/houseland/playlist.m3u8",
+      "url": "https://stream.radyotvonline.net/hls/play/radyoland_houseland.m3u8",
       "format": "HLS",
       "bitrate": "",
       "color": "#2563EB",
-      "logo": "logos/tr_211.webp"
+      "logo": "logos/tr_211.webp",
+      "backups": [
+        "https://moondigitaledge.radyotvonline.net/houseland/playlist.m3u8"
+      ]
     },
     {
       "id": "tr_212",
@@ -3559,11 +3562,14 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Regional",
-      "url": "https://moondigitaledge.radyotvonline.net/classicland/playlist.m3u8",
+      "url": "https://stream.radyotvonline.net/hls/play/radyoland_classicland.m3u8",
       "format": "HLS",
       "bitrate": "",
       "color": "#E11D48",
-      "logo": "logos/tr_252.webp"
+      "logo": "logos/tr_252.webp",
+      "backups": [
+        "https://moondigitaledge.radyotvonline.net/classicland/playlist.m3u8"
+      ]
     },
     {
       "id": "tr_253",
@@ -3598,11 +3604,14 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Regional",
-      "url": "https://moondigitaledge.radyotvonline.net/babyland/playlist.m3u8",
+      "url": "https://stream.radyotvonline.net/hls/play/radyoland_babyland.m3u8",
       "format": "HLS",
       "bitrate": "",
       "color": "#06B6D4",
-      "logo": "logos/tr_257.webp"
+      "logo": "logos/tr_257.webp",
+      "backups": [
+        "https://moondigitaledge.radyotvonline.net/babyland/playlist.m3u8"
+      ]
     },
     {
       "id": "tr_260",
@@ -3923,11 +3932,14 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Regional",
-      "url": "https://progressive.ozelip.com/7670/stream",
+      "url": "https://n227.ozelip.com/8094/stream",
       "format": "MP3",
       "bitrate": "320",
       "color": "#8B5CF6",
-      "logo": "logos/tr_291.webp"
+      "logo": "logos/tr_291.webp",
+      "backups": [
+        "https://progressive.ozelip.com/7670/stream"
+      ]
     },
     {
       "id": "tr_292",
@@ -3947,11 +3959,14 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Regional",
-      "url": "https://moondigitaledge.radyotvonline.net/discoland/playlist.m3u8",
+      "url": "https://stream.radyotvonline.net/hls/play/radyoland_discoland.m3u8",
       "format": "HLS",
       "bitrate": "",
       "color": "#EF4444",
-      "logo": "logos/tr_294.webp"
+      "logo": "logos/tr_294.webp",
+      "backups": [
+        "https://moondigitaledge.radyotvonline.net/discoland/playlist.m3u8"
+      ]
     },
     {
       "id": "tr_295",
@@ -4482,11 +4497,14 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Regional",
-      "url": "http://yayin.serhatfm.com:9150/stream",
+      "url": "https://yayin2.serhatfm.com/stream",
       "format": "AAC+",
       "bitrate": "128",
       "color": "#14B8A6",
-      "logo": "logos/tr_345.webp"
+      "logo": "logos/tr_345.webp",
+      "backups": [
+        "http://yayin.serhatfm.com:9150/stream"
+      ]
     },
     {
       "id": "tr_346",
@@ -4938,11 +4956,14 @@
       "country": "TR",
       "freq": "95.5 FM",
       "category": "Regional",
-      "url": "https://anadolu.liderhost.com.tr/9078/stream",
+      "url": "https://ritim.80.yayin.com.tr/stream.mp3",
       "format": "AAC+",
       "bitrate": "128",
       "color": "#EC4899",
-      "logo": "logos/tr_388.webp"
+      "logo": "logos/tr_388.webp",
+      "backups": [
+        "https://anadolu.liderhost.com.tr/9078/stream"
+      ]
     },
     {
       "id": "tr_389",
@@ -6670,11 +6691,14 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Regional",
-      "url": "https://moondigitaledge.radyotvonline.net/garajradyo/playlist.m3u8",
+      "url": "https://stream.radyotvonline.net/hls/play/radyoland_garaj.m3u8",
       "format": "HLS",
       "bitrate": "",
       "color": "#6366F1",
-      "logo": "logos/tr_550.webp"
+      "logo": "logos/tr_550.webp",
+      "backups": [
+        "https://moondigitaledge.radyotvonline.net/garajradyo/playlist.m3u8"
+      ]
     },
     {
       "id": "tr_551",
@@ -7190,11 +7214,14 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Arabesk və damar",
-      "url": "https://moondigitaledge.radyotvonline.net/arabeskland/playlist.m3u8",
+      "url": "https://stream.radyotvonline.net/hls/play/radyoland_arabeskland.m3u8",
       "format": "HLS",
       "bitrate": "",
       "color": "#0EA5E9",
-      "logo": "logos/tr_599.webp"
+      "logo": "logos/tr_599.webp",
+      "backups": [
+        "https://moondigitaledge.radyotvonline.net/arabeskland/playlist.m3u8"
+      ]
     },
     {
       "id": "tr_600",
@@ -7214,11 +7241,14 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Caz və klassik",
-      "url": "https://moondigitaledge.radyotvonline.net/jazzland/playlist.m3u8",
+      "url": "https://stream.radyotvonline.net/hls/play/radyoland_jazzland.m3u8",
       "format": "HLS",
       "bitrate": "",
       "color": "#10B981",
-      "logo": "logos/tr_601.webp"
+      "logo": "logos/tr_601.webp",
+      "backups": [
+        "https://moondigitaledge.radyotvonline.net/jazzland/playlist.m3u8"
+      ]
     },
     {
       "id": "tr_602",
@@ -7250,11 +7280,14 @@
       "country": "TR",
       "freq": "Onlayn",
       "category": "Regional",
-      "url": "https://moondigitaledge.radyotvonline.net/turkland/playlist.m3u8",
+      "url": "https://stream.radyotvonline.net/hls/play/radyoland_turkland.m3u8",
       "format": "HLS",
       "bitrate": "",
       "color": "#EC4899",
-      "logo": "logos/tr_604.webp"
+      "logo": "logos/tr_604.webp",
+      "backups": [
+        "https://moondigitaledge.radyotvonline.net/turkland/playlist.m3u8"
+      ]
     },
     {
       "id": "tr_605",
@@ -7500,5 +7533,5 @@
       "logo": "logos/tr_628.webp"
     }
   ],
-  "catalogVersion": 226
+  "catalogVersion": 227
 }
